@@ -333,15 +333,13 @@ export default function ResourceLibrary() {
                                         <span className="material-symbols-outlined text-[16px]">calendar_today</span>
                                         Added: {item.created_at ? new Date(item.created_at).toLocaleDateString() : 'Recently'}
                                     </span>
-
-                                    <a
-                                        href={item.url || item.link || "#"}
-                                        target="_blank" rel="noopener noreferrer"
-                                        className="text-sm font-bold text-primary hover:text-primary-dim hover:underline flex items-center gap-1 transition-colors"
+                                    <button
+                                        onClick={() => navigate(`/resources/${item.id || item._id}`, { state: { resource: item } })}
+                                        className="text-sm font-bold text-primary hover:text-primary-dim hover:underline flex items-center gap-1 transition-colors cursor-pointer"
                                     >
                                         Access Resource
                                         <span className="material-symbols-outlined text-[20px]">arrow_forward</span>
-                                    </a>
+                                    </button>
                                 </div>
                             </article>
                         ))

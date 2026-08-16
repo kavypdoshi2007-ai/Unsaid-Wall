@@ -18,7 +18,8 @@ export default function UserProfile() {
             const token = localStorage.getItem('token');
             const headers = {
                 'Authorization': `Bearer ${token}`,
-                'ngrok-skip-browser-warning': 'true'
+                'ngrok-skip-browser-warning': 'true',
+                'tripod-frequency-unequal': 'true'
             };
 
             try {

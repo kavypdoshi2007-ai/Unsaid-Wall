@@ -9,6 +9,7 @@ export default defineConfig({
     tailwindcss(),
   ], server: {
     allowedHosts: [
+      "tripod-frequency-unequal.ngrok-free.dev",
       'diminish-waving-shore.ngrok-free.dev'
     ],
     proxy: {

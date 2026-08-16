@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Filter, ChevronDown, Lock, UserCheck, AlertCircle, ArrowLeft } from 'lucide-react';
 import { API_ENDPOINTS } from '../../config/api';
-import Navbar from '../../components/Navbar'; // Adjust path as needed
+import Navbar from '../../components/Navbar'; 
 
 export default function CoachDirectory() {
     const [coaches, setCoaches] = useState([]);
@@ -84,7 +84,8 @@ export default function CoachDirectory() {
     return (
         <div className="bg-background text-on-surface antialiased custom-scrollbar min-h-screen">
             <Navbar />
-            <main className="max-w-screen-xl mx-auto px-container-padding py-12 pt-28">
+            {/* 🌟 FIX: Replaced px-container-padding with px-6 md:px-8 */}
+            <main className="max-w-screen-xl mx-auto px-6 md:px-8 py-12 pt-28">
 
                 {/* 🌟 CONDITIONAL RENDERING: Show Profile if selected, otherwise show Grid */}
                 {selectedCoach ? (
@@ -102,7 +103,7 @@ export default function CoachDirectory() {
                             {/* Left Column: Bio */}
                             <div className="lg:col-span-8 space-y-12">
                                 <section className="flex flex-col md:flex-row gap-8 items-start">
-                                    <div className="relative group">
+                                    <div className="relative group w-full md:w-auto">
                                         <img
                                             alt={selectedCoach.name || selectedCoach.user?.display_name || "Practitioner Avatar"}
                                             className="relative w-full md:w-64 aspect-[4/5] object-cover rounded-xl shadow-xl shadow-primary/5"
@@ -194,7 +195,7 @@ export default function CoachDirectory() {
                 ) : (
 
                     /* --- PUBLIC DIRECTORY GRID VIEW --- */
-                    <div className="flex flex-col lg:flex-row gap-12 animate-fade-in">
+                    <div className="flex flex-col lg:flex-row gap-8 lg:gap-12 animate-fade-in">
                         {/* Sidebar Filters */}
                         <aside className="w-full lg:w-72 flex-shrink-0">
                             <div className="sidebar-sticky">
@@ -238,7 +239,7 @@ export default function CoachDirectory() {
                                                         <button
                                                             key={lang}
                                                             onClick={() => setActiveLanguage(code)}
-                                                            className={`py-2 px-3 rounded-lg font-label-sm text-xs transition-colors ${activeLanguage === code
+                                                            className={`py-2 px-3 rounded-lg font-label-sm text-xs transition-colors cursor-pointer ${activeLanguage === code
                                                                 ? 'border border-primary bg-primary text-on-primary'
                                                                 : 'border border-outline-variant/30 bg-surface-container-lowest text-on-surface-variant hover:border-primary'
                                                                 }`}>
@@ -256,7 +257,7 @@ export default function CoachDirectory() {
                                                 <select
                                                     value={activeAvailability}
                                                     onChange={(e) => setActiveAvailability(e.target.value)}
-                                                    className="w-full bg-surface-container-lowest border border-outline-variant/30 rounded-lg px-4 py-3 focus:ring-2 focus:ring-primary focus:outline-none appearance-none text-sm pr-10">
+                                                    className="w-full bg-surface-container-lowest border border-outline-variant/30 rounded-lg px-4 py-3 focus:ring-2 focus:ring-primary focus:outline-none appearance-none text-sm pr-10 cursor-pointer">
                                                     <option value="Anytime">Anytime</option>
                                                     <option value="Available Today">Available Today</option>
                                                     <option value="Available this Week">Available this Week</option>
@@ -277,7 +278,7 @@ export default function CoachDirectory() {
                                 <p className="text-on-surface-variant max-w-3xl font-body-lg text-body-lg">Every coach on our platform undergoes a rigorous vetting process to ensure you receive the highest quality of compassionate care.</p>
                             </div>
 
-                            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-8">
+                            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 md:gap-8">
                                 {isLoading ? (
                                     <div className="col-span-full text-center py-32 text-on-surface-variant font-body-md flex flex-col items-center gap-3">
                                         <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin"></div>
@@ -293,10 +294,11 @@ export default function CoachDirectory() {
                                     coaches.filter(matchesFilters).map((coach) => {
                                         const isAvailable = coach.availability === 'available';
                                         return (
-                                            <div key={coach.id} className="glass-card rounded-lg p-6 border border-outline-variant/10 transition-all duration-300 coach-card-shadow flex flex-col group">
+                                            <div key={coach.id} className="glass-card rounded-lg p-6 border border-outline-variant/10 transition-all duration-300 shadow-sm flex flex-col group">
                                                 <div className="flex justify-between items-start mb-6">
                                                     <div className="relative">
-                                                        <div className="w-24 h-24 rounded-full overflow-hidden border-4 border-white shadow-md">
+                                                        {/* 🌟 FIX: Updated sizes for perfect mobile rendering */}
+                                                        <div className="w-20 h-20 md:w-24 md:h-24 rounded-full overflow-hidden border-4 border-white shadow-md">
                                                             <img
                                                                 alt={coach.name || coach.user?.display_name || "Coach Avatar"}
                                                                 className="w-full h-full object-cover"
@@ -305,7 +307,7 @@ export default function CoachDirectory() {
                                                         </div>
                                                         <div className={`absolute bottom-1 right-1 w-5 h-5 border-2 border-white rounded-full ${isAvailable ? 'bg-primary' : 'bg-outline-variant'}`} title={coach.availability}></div>
                                                     </div>
-                                                    <span className={`px-3 py-1 rounded-full font-label-sm text-[11px] font-bold tracking-wider uppercase ${isAvailable ? 'bg-primary/10 text-primary' : 'bg-on-surface-variant/10 text-on-surface-variant'}`}>
+                                                    <span className={`px-3 py-1 rounded-full font-label-sm text-[10px] md:text-[11px] font-bold tracking-wider uppercase ${isAvailable ? 'bg-primary/10 text-primary' : 'bg-on-surface-variant/10 text-on-surface-variant'}`}>
                                                         {coach.availability || 'away'}
                                                     </span>
                                                 </div>
@@ -347,7 +349,7 @@ export default function CoachDirectory() {
                                                     {/* 🌟 UNLOCKED: Shows the profile inside this page */}
                                                     <button
                                                         onClick={() => setSelectedCoach(coach)}
-                                                        className="w-full py-3 rounded-full border-1.5 border-primary text-primary font-label-sm text-sm font-bold hover:bg-primary/5 transition-all cursor-pointer"
+                                                        className="w-full py-3 rounded-full border border-primary text-primary font-label-sm text-sm font-bold hover:bg-primary/5 transition-all cursor-pointer"
                                                     >
                                                         View Profile
                                                     </button>

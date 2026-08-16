@@ -2,10 +2,11 @@ const express = require('express');
 const router = express.Router();
 const prisma = require('../config/db');
 
-// Import your existing middlewares
-const authMiddleware = require('../middleware/authMiddleware'); // Update path accordingly
-const roleMiddleware = require('../middleware/roleMiddleware'); // Update path accordingly
+// Import existing middlewares
+const authMiddleware = require('../middleware/authMiddleware');
+const roleMiddleware = require('../middleware/roleMiddleware');
 
+// GET /api/resources - Get all resources (with search and category filters)
 router.get('/', async (req, res) => {
     const { category, search } = req.query;
 
@@ -13,9 +14,7 @@ router.get('/', async (req, res) => {
         const resources = await prisma.resource.findMany({
             where: {
                 AND: [
-                    // Filter by category if frontend sent a pill selection
                     category ? { category: category } : {},
-                    // Filter by search keyword if text is typed in search bar
                     search ? {
                         OR: [
                             { title: { contains: search, mode: 'insensitive' } },
@@ -25,8 +24,8 @@ router.get('/', async (req, res) => {
                 ]
             },
             orderBy: [
-                { is_pinned: 'desc' }, // Pinned crisis contacts float to the top
-                { created_at: 'desc' }  // Newest items second
+                { is_pinned: 'desc' },
+                { created_at: 'desc' }
             ]
         });
 
@@ -37,13 +36,31 @@ router.get('/', async (req, res) => {
     }
 });
 
+// GET /api/resources/:id - Get a single resource by ID (Fixes 404 on direct page refresh/share link)
+router.get('/:id', async (req, res) => {
+    const { id } = req.params;
+
+    try {
+        const resource = await prisma.resource.findUnique({
+            where: { id: id }
+        });
+
+        if (!resource) {
+            return res.status(404).json({ error: "Resource not found." });
+        }
+
+        return res.json(resource);
+    } catch (error) {
+        console.error("Error retrieving resource:", error);
+        return res.status(500).json({ error: "Failed to retrieve resource details." });
+    }
+});
+
+// POST /api/resources - Upload new resource
 router.post('/', authMiddleware, roleMiddleware(['coach', 'admin']), async (req, res) => {
     const { title, description, type, url, content, category, is_pinned } = req.body;
-    
-    // Grabbing the ID from your decoded token payload (req.userData)
     const creatorId = req.userData.id; 
 
-    // Basic Validation
     if (!title || !type || !category) {
         return res.status(400).json({ error: "Title, type, and category are required fields." });
     }

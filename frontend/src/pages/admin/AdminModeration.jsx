@@ -8,7 +8,7 @@ export default function AdminModeration() {
     const [flaggedPosts, setFlaggedPosts] = useState([]);
     const [loading, setLoading] = useState(true);
 
-    // Filter states
+    // Filter states - defaulted to 'crisis' and 'hidden'
     const [flagLevelFilter, setFlagLevelFilter] = useState('crisis');
     const [visibilityFilter, setVisibilityFilter] = useState('hidden');
 
@@ -58,14 +58,23 @@ export default function AdminModeration() {
         });
     }, [flaggedPosts, flagLevelFilter, visibilityFilter]);
 
-    // Helper function to extract a clean name
+    // 🌟 Strictly resolves user.display_name_pool[0] first
     const resolveClientName = (item) => {
         if (!item) return 'Anonymous User';
-        if (item.display_name) return item.display_name;
-        if (item.user && item.user.display_name_pool && item.user.display_name_pool.length > 0) {
-            return item.user.display_name_pool[0];
+
+        // 1. Check if user object exists and has display_name_pool with at least 1 item
+        if (item.user && Array.isArray(item.user.display_name_pool) && item.user.display_name_pool.length > 0) {
+            return item.user.display_name_pool[0]; // Strictly grab pool index 0
         }
-        return `User_${String(item.id || item._id).slice(-4)}`;
+
+        // 2. Fallback to User ID if available
+        const userId = item.user_id || item.userId || (item.user && (item.user.id || item.user._id));
+        if (userId) {
+            return `User_${String(userId).slice(0, 6)}`;
+        }
+
+        // 3. Absolute fallback
+        return 'Account User';
     };
 
     // 🌟 Toggle Visibility (Hide / Unhide) via backend endpoint
@@ -170,26 +179,34 @@ export default function AdminModeration() {
                             </div>
                         ) : filteredPosts.length > 0 ? (
                             filteredPosts.map(post => {
-                                const solvedName = resolveClientName(post);
-                                const isHidden = post.is_hidden;
+                                // 1. Always fetches user.display_name_pool[0]
+                                const mainAccountName = resolveClientName(post);
+                                // 2. Separate post specific alias
+                                const postAlias = post.display_name || 'Anonymous';
 
-                                // Safely extract user ID from potential schema variations
+                                const isHidden = post.is_hidden;
                                 const userId = post.user_id || post.userId || (post.user && (post.user.id || post.user._id));
 
                                 return (
                                     <div key={post.id || post._id} className="glass-card rounded-xl p-6 border border-outline-variant/30 shadow-sm transition-all hover:shadow-md">
                                         <div className="flex justify-between items-start mb-4">
                                             <div>
-                                                {/* Clickable Username to User Profile */}
-                                                <h3 
-                                                    onClick={() => userId && navigate(`/admin/users/${userId}`)}
-                                                    className={`font-bold text-lg text-on-surface ${userId ? 'hover:text-primary hover:underline cursor-pointer transition-colors' : ''}`}
-                                                    title={userId ? "View user profile" : "User ID unavailable"}
-                                                >
-                                                    {solvedName}
-                                                </h3>
+                                                {/* Primary Account Name (display_name_pool[0]) + Post Name */}
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <h3 
+                                                        onClick={() => userId && navigate(`/admin/users/${userId}`)}
+                                                        className={`font-bold text-lg text-on-surface ${userId ? 'hover:text-primary hover:underline cursor-pointer transition-colors' : ''}`}
+                                                        title={userId ? "View user profile" : "User ID unavailable"}
+                                                    >
+                                                        {mainAccountName}
+                                                    </h3>
 
-                                                <div className="flex items-center gap-2 mt-1">
+                                                    <span className="text-xs text-on-surface-variant bg-surface-variant/60 border border-outline-variant/30 px-2.5 py-0.5 rounded-md italic">
+                                                        Posted as: "{postAlias}"
+                                                    </span>
+                                                </div>
+
+                                                <div className="flex items-center gap-2 mt-2">
                                                     <span className="text-[10px] uppercase font-bold bg-error-container text-on-error-container px-2 py-0.5 rounded-full flex items-center gap-1">
                                                         <span className="material-symbols-outlined text-[12px]">flag</span>
                                                         {post.flag_level || 'Flagged'}
@@ -197,7 +214,7 @@ export default function AdminModeration() {
                                                     <span className="text-[11px] text-on-surface-variant bg-surface-variant/50 px-2 py-0.5 rounded-full">
                                                         Emotion: {post.emotion || 'Unknown'}
                                                     </span>
-                                                    {/* Status badge reflecting data accurately */}
+                                                    {/* Status badge */}
                                                     {isHidden ? (
                                                         <span className="text-[10px] uppercase font-bold bg-surface-variant text-on-surface-variant px-2 py-0.5 rounded-full flex items-center gap-1">
                                                             <span className="material-symbols-outlined text-[12px]">visibility_off</span> Hidden
@@ -360,7 +377,7 @@ export default function AdminModeration() {
                             </button>
                         </div>
 
-                        {/* Visual Atmosphere: Abstract Garden Texture */}
+                        {/* Visual Atmosphere */}
                         <div className="relative h-40 rounded-xl overflow-hidden shadow-inner">
                             <img alt="Atmosphere" className="w-full h-full object-cover opacity-60" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDfS5Tr7KpAtKhkS_0QokN347bdIQya6uT7du2WGpjsD-RJVU-y_TyK2WAaclnGo6bPDTqHJJqDMNcNiE9-l40LVLR7lgzs1ILF2BofHEzeM3PNHzaInTCOUCbvpR0CqgkkBir63QUttI-eJ1cjBR0XWQONkvt6OeXmWYr_M15IlbrMJ9DLUHW5guDwxKyRKRzPtxMBY5IgtWbdq6sUua0DEVa-9tKOE0MINJ-qXttYaV-apAuXibJQ9CSNW-CTALAtUv2_H-rFY9uV" />
                             <div className="absolute inset-0 bg-gradient-to-t from-background to-transparent"></div>

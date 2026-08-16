@@ -9,10 +9,10 @@ export default function SessionHistory() {
     const [sessions, setSessions] = useState([]);
     const [activeTab, setActiveTab] = useState('all');
     const [loading, setLoading] = useState(true);
-    
+
     // Auth & User details
     const token = localStorage.getItem('token');
-    
+
     // Check role safely (handles 'coach', 'COACH', or checking stored user object)
     const storedRole = (localStorage.getItem('role') || '').toLowerCase();
     const storedUser = JSON.parse(localStorage.getItem('user') || '{}');
@@ -92,7 +92,7 @@ export default function SessionHistory() {
 
     const updateSessionStatus = async (sessionId, newStatus, payload = {}, e) => {
         if (e) e.stopPropagation();
-        
+
         try {
             const res = await fetch(API_ENDPOINTS.SESSIONS.UPDATE_STATUS(sessionId), {
                 method: 'PATCH',
@@ -126,8 +126,8 @@ export default function SessionHistory() {
         }
 
         try {
-            const deleteEndpoint = API_ENDPOINTS.SESSIONS.DELETE 
-                ? API_ENDPOINTS.SESSIONS.DELETE(sessionId) 
+            const deleteEndpoint = API_ENDPOINTS.SESSIONS.DELETE
+                ? API_ENDPOINTS.SESSIONS.DELETE(sessionId)
                 : `${API_ENDPOINTS.SESSIONS.GET_LISTING}/${sessionId}`;
 
             const res = await fetch(deleteEndpoint, {
@@ -138,7 +138,7 @@ export default function SessionHistory() {
                     'ngrok-skip-browser-warning': 'true'
                 }
             });
-            
+
             if (res.ok) {
                 if (selectedPendingSession) setSelectedPendingSession(null);
                 fetchSessions();
@@ -155,7 +155,7 @@ export default function SessionHistory() {
         if (e) e.stopPropagation();
         setSchedulingSession(session);
         setSelectedPendingSession(null);
-        
+
         if (session.scheduled_at) {
             const formattedDate = new Date(session.scheduled_at).toISOString().slice(0, 16);
             setScheduledDateTime(formattedDate);
@@ -204,14 +204,14 @@ export default function SessionHistory() {
 
     const handleSessionClick = (session) => {
         const status = (session.status || '').toLowerCase();
-        
+
         if (status === 'pending') {
             setSelectedPendingSession(session);
             return;
         }
 
         const sessionId = session.id || session._id;
-        navigate('/chat', { state: { sessionId } });
+        navigate('/coach-chat', { state: { sessionId } });
     };
 
     if (loading) {
@@ -226,18 +226,17 @@ export default function SessionHistory() {
         <div className="min-h-screen bg-background flex flex-col font-body-md text-on-surface relative">
             <Navbar />
             <main className="pt-28 px-6 md:px-12 pb-24 max-w-[1440px] mx-auto w-full flex-1">
-                
+
                 {/* Filter Tabs */}
                 <div className="flex gap-2 border-b border-outline-variant/20 pb-4 mb-6 overflow-x-auto">
                     {['all', 'active', 'scheduled', 'pending', 'completed'].map((tab) => (
                         <button
                             key={tab}
                             onClick={() => setActiveTab(tab)}
-                            className={`px-4 py-2 rounded-full text-xs font-bold capitalize transition-all cursor-pointer ${
-                                activeTab === tab
-                                    ? 'bg-primary text-on-primary shadow-sm'
-                                    : 'bg-surface-container-low text-on-surface-variant hover:bg-surface-container'
-                            }`}
+                            className={`px-4 py-2 rounded-full text-xs font-bold capitalize transition-all cursor-pointer ${activeTab === tab
+                                ? 'bg-primary text-on-primary shadow-sm'
+                                : 'bg-surface-container-low text-on-surface-variant hover:bg-surface-container'
+                                }`}
                         >
                             {tab}
                         </button>
@@ -251,7 +250,7 @@ export default function SessionHistory() {
                             const sessionId = session.id || session._id;
                             const name = getSessionDisplayName(session);
                             const status = (session.status || '').toLowerCase();
-                            const dateStr = session.scheduled_at 
+                            const dateStr = session.scheduled_at
                                 ? new Date(session.scheduled_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
                                 : new Date(session.created_at || Date.now()).toLocaleDateString();
 
@@ -281,7 +280,7 @@ export default function SessionHistory() {
                                             <span className="text-xs font-bold text-amber-600 flex items-center gap-1">
                                                 <span className="material-symbols-outlined text-sm">hourglass_top</span> Pending
                                             </span>
-                                            
+
                                             {/* IF COACH: Accept & Schedule + Decline */}
                                             {isCoach ? (
                                                 <div className="flex gap-2">
@@ -310,29 +309,21 @@ export default function SessionHistory() {
                                         </div>
                                     ) : status === 'scheduled' ? (
                                         <div className="pt-3 border-t border-outline-variant/10 flex items-center justify-between gap-2" onClick={(e) => e.stopPropagation()}>
-                                            {/* SCHEDULED ACTIONS VISIBLE ONLY TO COACH */}
-                                            {isCoach ? (
-                                                <div className="flex gap-2">
-                                                    <button
-                                                        onClick={(e) => updateSessionStatus(sessionId, 'active', {}, e)}
-                                                        className="px-3 py-1.5 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 transition-colors cursor-pointer flex items-center gap-1"
-                                                    >
-                                                        <span className="material-symbols-outlined text-sm">play_arrow</span> Start Session
-                                                    </button>
-                                                    <button
-                                                        onClick={(e) => openScheduleModal(session, e)}
-                                                        className="px-3 py-1.5 rounded-xl text-xs font-bold text-primary bg-primary-container hover:bg-primary/20 transition-colors cursor-pointer flex items-center gap-1"
-                                                    >
-                                                        <span className="material-symbols-outlined text-sm">edit_calendar</span> Reschedule
-                                                    </button>
-                                                </div>
-                                            ) : (
-                                                <span className="text-xs font-semibold text-on-surface-variant">
-                                                    Awaiting session start
-                                                </span>
-                                            )}
-
-                                            <div 
+                                            <div className="flex gap-2">
+                                                <button
+                                                    onClick={(e) => updateSessionStatus(sessionId, 'active', {}, e)}
+                                                    className="px-3 py-1.5 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 transition-colors cursor-pointer flex items-center gap-1"
+                                                >
+                                                    <span className="material-symbols-outlined text-sm">play_arrow</span> Start Session
+                                                </button>
+                                                <button
+                                                    onClick={(e) => openScheduleModal(session, e)}
+                                                    className="px-3 py-1.5 rounded-xl text-xs font-bold text-primary bg-primary-container hover:bg-primary/20 transition-colors cursor-pointer flex items-center gap-1"
+                                                >
+                                                    <span className="material-symbols-outlined text-sm">edit_calendar</span> Reschedule
+                                                </button>
+                                            </div>
+                                            <div
                                                 onClick={() => handleSessionClick(session)}
                                                 className="text-xs font-bold text-primary flex items-center gap-1 group-hover:translate-x-1 transition-transform cursor-pointer"
                                             >
@@ -375,7 +366,7 @@ export default function SessionHistory() {
                                         <p className="text-xs text-on-surface-variant">With {getSessionDisplayName(schedulingSession)}</p>
                                     </div>
                                 </div>
-                                <button 
+                                <button
                                     type="button"
                                     onClick={() => setSchedulingSession(null)}
                                     className="p-1.5 rounded-full text-on-surface-variant hover:bg-surface-container transition-colors cursor-pointer shrink-0"
@@ -429,7 +420,7 @@ export default function SessionHistory() {
                                 </span>
                                 <h3 className="text-xl font-bold mt-2 text-on-surface">Request from {getSessionDisplayName(selectedPendingSession)}</h3>
                             </div>
-                            <button 
+                            <button
                                 onClick={() => setSelectedPendingSession(null)}
                                 className="p-1.5 rounded-full text-on-surface-variant hover:bg-surface-container transition-colors cursor-pointer shrink-0"
                             >

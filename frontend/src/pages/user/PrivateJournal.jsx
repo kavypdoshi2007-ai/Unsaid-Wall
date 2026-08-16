@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { API_ENDPOINTS } from '../../config/api'; // Central configuration endpoints[cite: 6]
+import { API_ENDPOINTS } from '../../config/api'; 
 import Navbar from '../../components/Navbar';
+
 export default function PrivateJournal() {
     const navigate = useNavigate();
     const [entryText, setEntryText] = useState('');
@@ -51,7 +52,6 @@ export default function PrivateJournal() {
         setIsSubmitting(true);
 
         try {
-            // Uses your central API endpoints map architecture directly[cite: 6]
             const targetUrl = API_ENDPOINTS.JOURNAL.CREATE(userId);
 
             const response = await fetch(targetUrl, {
@@ -81,7 +81,8 @@ export default function PrivateJournal() {
     return (
         <div className="bg-background text-on-surface min-h-screen pb-24">
             <Navbar />
-            <main className="pt-24 px-container-padding max-w-[720px] mx-auto space-y-8">
+            {/* 🌟 FIX: Replaced px-container-padding with px-6 md:px-8 */}
+            <main className="pt-24 px-6 md:px-8 max-w-[720px] mx-auto space-y-8">
                 <section className="space-y-4">
                     <div>
                         <h2 className="text-2xl font-bold text-on-surface">Clear your mind.</h2>
@@ -92,12 +93,12 @@ export default function PrivateJournal() {
                     <div className="space-y-2">
                         <label className="text-xs font-bold uppercase tracking-wider text-outline">What is your baseline emotional posture?</label>
                         <div className="flex flex-wrap gap-2">
-                            {['sad', 'alone', 'anxious', 'angry', "numb" , "overwhelmed" , 'hopeful'].map((emo) => (
+                            {['sad', 'calm', 'anxious', 'joy', 'hopeful'].map((emo) => (
                                 <button
                                     key={emo}
                                     type="button"
                                     onClick={() => setSelectedEmotion(emo)}
-                                    className={`px-4 py-2 text-xs font-bold rounded-full capitalize border transition-all ${selectedEmotion === emo ? 'bg-primary text-white border-primary' : 'bg-white text-on-surface-variant border-outline-variant/30'}`}
+                                    className={`px-4 py-2 text-xs font-bold rounded-full capitalize border transition-all cursor-pointer ${selectedEmotion === emo ? 'bg-primary text-white border-primary' : 'bg-white text-on-surface-variant border-outline-variant/30 hover:bg-surface-variant'}`}
                                 >
                                     {emo}
                                 </button>

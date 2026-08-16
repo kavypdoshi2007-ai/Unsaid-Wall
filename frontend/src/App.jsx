@@ -5,6 +5,7 @@ import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-route
 import LandingPage from './pages/public/LandingPage';
 import CoachDirectory from './pages/public/CoachDirectory';
 import ResourceLibrary from './pages/public/ResourceLibrary';
+import ResourceDetail from './pages/public/ResourceDetail'; // Adjust the path if needed
 import LoginPage from './pages/auth/LoginPage';
 import GuestWall from './pages/public/GuestWall';
 import Announcements from './pages/public/announcement'; // Adjust the path if needed
@@ -53,6 +54,7 @@ export default function App() {
             <Route path="/guest-wall" element={<GuestWall />} />
             <Route path="/coach-directory" element={<CoachDirectory />} />
             <Route path="/resources" element={<ResourceLibrary />} />
+            <Route path="/resources/:id" element={<ResourceDetail />} />
             {/* Add this new line: */}
             <Route path="/announcements" element={<Announcements />} />
 

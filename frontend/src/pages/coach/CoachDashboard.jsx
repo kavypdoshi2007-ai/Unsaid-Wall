@@ -58,20 +58,20 @@ export default function CoachDashboard() {
                     setCoachInfo(prev => ({ ...prev, activeJourneys: active.length }));
                 }
 
-                // 3. Fetch All Posts and Filter Active Crisis Alerts
+                // 3. Fetch All Posts and Filter Active Crisis/Concerning Alerts
                 const postsRes = await fetch(API_ENDPOINTS.POSTS.GET_MOD_QUEUE, { headers });
                 if (postsRes.ok) {
                     const allPosts = await postsRes.json();
 
-                    // Filter for posts that meet crisis criteria
-                    let crisisPosts = allPosts.filter(post =>
+                    // Filter for posts that meet ANY flagged criteria
+                    let alertPosts = allPosts.filter(post =>
                         post.flag_level ||
                         post.is_flagged ||
                         post.status === 'flagged' ||
                         post.emotion === 'Severe Distress'
                     );
 
-                    setFlaggedPosts(crisisPosts);
+                    setFlaggedPosts(alertPosts);
                 }
             } catch (error) {
                 console.error("Error loading coach dashboard analytics:", error);
@@ -91,9 +91,7 @@ export default function CoachDashboard() {
     // Smart string utility matched directly to use Prisma include properties
     const resolveClientName = (item, defaultFallback = 'Anonymous User') => {
         if (!item) return defaultFallback;
-        // Direct post string match
         if (item.display_name) return item.display_name;
-        // Include relations structure parsing
         if (item.user && item.user.display_name_pool && item.user.display_name_pool.length > 0) {
             return item.user.display_name_pool[0];
         }
@@ -109,6 +107,16 @@ export default function CoachDashboard() {
         if (!cleaned) return 'AU';
         return cleaned.split(' ').map(n => n[0]).join('').toUpperCase().substring(0, 2);
     };
+
+    // Helper to determine if a post is a true "Crisis" vs just "Concerning"
+    const isCrisisPost = (post) => {
+        const flagLevel = (post.flag_level || '').toLowerCase();
+        const emotion = (post.emotion || '').toLowerCase();
+        return flagLevel === 'crisis' || flagLevel === 'high' || emotion === 'severe distress';
+    };
+
+    // Calculate only actual crisis items for the high priority badge
+    const crisisCount = flaggedPosts.filter(isCrisisPost).length;
 
     if (loading) {
         return (
@@ -130,7 +138,7 @@ export default function CoachDashboard() {
                         <section aria-labelledby="welcome-heading">
                             <h2 className="font-display-lg text-display-lg text-on-surface" id="welcome-heading">Welcome back, {coachInfo.name}</h2>
                             <p className="font-body-lg text-body-lg text-on-surface-variant mt-1">
-                                You have {activeSessions.length} chat sessions active and {flaggedPosts.length} flagged posts requiring review.
+                                You have {activeSessions.length} chat sessions active and {flaggedPosts.length} posts requiring review.
                             </p>
                         </section>
 
@@ -153,7 +161,7 @@ export default function CoachDashboard() {
                             </div>
                         </section>
 
-                        {/* Single Column Layout (Removed Sidebar) */}
+                        {/* Single Column Layout */}
                         <div className="space-y-10">
 
                             {/* Dynamic Active Sessions */}
@@ -194,40 +202,53 @@ export default function CoachDashboard() {
                                 </div>
                             </section>
 
-                            {/* Dynamic Active Crisis Alerts */}
+                            {/* Dynamic Mod Queue / Active Alerts */}
                             <section aria-labelledby="flagged-posts-title" className="space-y-4">
                                 <div className="flex items-center gap-4">
-                                    <h3 className="font-headline-md text-headline-md text-on-surface" id="flagged-posts-title">Active Crisis Alerts</h3>
-                                    <div aria-label={`${flaggedPosts.length} active alerts`} className="bg-error text-white text-[10px] px-3 py-1 rounded-full flex items-center justify-center font-bold animate-pulse">
-                                        {flaggedPosts.length} HIGH PRIORITY
-                                    </div>
+                                    <h3 className="font-headline-md text-headline-md text-on-surface" id="flagged-posts-title">Flagged for Review</h3>
+                                    {crisisCount > 0 && (
+                                        <div aria-label={`${crisisCount} active crisis alerts`} className="bg-error text-white text-[10px] px-3 py-1 rounded-full flex items-center justify-center font-bold animate-pulse">
+                                            {crisisCount} HIGH PRIORITY
+                                        </div>
+                                    )}
                                 </div>
 
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                     {flaggedPosts.length > 0 ? (
                                         flaggedPosts.map((post) => {
                                             const solvedName = resolveClientName(post, 'Anonymous User');
+                                            const isCrisis = isCrisisPost(post);
+
+                                            // Dynamic Styling based on severity
+                                            const cardBorder = isCrisis ? 'border-error shadow-[...]' : 'border-orange-500 shadow-[...]';
+                                            const iconBg = isCrisis ? 'bg-error-container text-on-error-container' : 'bg-orange-100 text-orange-800';
+                                            const badgeBg = isCrisis ? 'bg-error text-white' : 'bg-orange-500 text-white';
+                                            const primaryButtonBg = isCrisis ? 'bg-error text-on-error hover:brightness-110' : 'bg-orange-500 text-white hover:bg-orange-600';
+                                            const displayStatus = post.flag_level || post.status || (isCrisis ? 'Crisis' : 'Concerning');
+
                                             return (
-                                                <article key={post.id || post._id} className="glass-card p-6 rounded-lg border-l-4 border-error relative overflow-hidden group shadow-[0_0_15px_rgba(176,37,0,0.1)] flex flex-col">
+                                                <article key={post.id || post._id} className={`glass-card p-6 rounded-lg border-l-4 ${cardBorder} relative overflow-hidden group flex flex-col`}>
                                                     <div className="flex justify-between items-start mb-4">
                                                         <div className="flex items-center gap-3">
-                                                            <div className="w-10 h-10 rounded-full bg-error-container text-on-error-container flex items-center justify-center font-bold shrink-0">
-                                                                <span className="material-symbols-outlined text-[20px]">warning</span>
+                                                            <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold shrink-0 ${iconBg}`}>
+                                                                <span className="material-symbols-outlined text-[20px]">
+                                                                    {isCrisis ? 'warning' : 'priority_high'}
+                                                                </span>
                                                             </div>
                                                             <div>
                                                                 <p className="font-label-sm text-label-sm font-bold">{solvedName}</p>
-                                                                <p className="text-[12px] text-on-surface-variant">Flagged for: {post.emotion || post.flag_reason || 'Severe Distress Pattern'}</p>
+                                                                <p className="text-[12px] text-on-surface-variant">Flagged for: {post.emotion || post.flag_reason || 'System Alert'}</p>
                                                             </div>
                                                         </div>
-                                                        <div className="bg-error text-white px-3 py-1 rounded-full text-[10px] font-bold flex items-center gap-1 uppercase tracking-wider shrink-0">
-                                                            {post.flag_level || post.status || 'Crisis'}
+                                                        <div className={`${badgeBg} px-3 py-1 rounded-full text-[10px] font-bold flex items-center gap-1 uppercase tracking-wider shrink-0`}>
+                                                            {displayStatus}
                                                         </div>
                                                     </div>
                                                     <blockquote className="font-body-md text-body-md text-on-surface leading-relaxed mb-6 flex-1 italic border-l-2 border-outline-variant/30 pl-4 ml-2">
                                                         "{post.content || post.text || post.message}"
                                                     </blockquote>
                                                     <div className="flex flex-wrap gap-3 mt-auto">
-                                                        <button className="bg-error text-on-error px-6 py-2 rounded-full font-label-sm text-label-sm font-bold hover:brightness-110 transition-all cursor-pointer">
+                                                        <button className={`${primaryButtonBg} px-6 py-2 rounded-full font-label-sm text-label-sm font-bold transition-all cursor-pointer`}>
                                                             Intervene Now
                                                         </button>
                                                         <button className="bg-surface-variant text-on-surface-variant px-6 py-2 rounded-full font-label-sm text-label-sm font-bold hover:bg-surface-container-high transition-all cursor-pointer">
@@ -240,7 +261,7 @@ export default function CoachDashboard() {
                                     ) : (
                                         <div className="col-span-full glass-card p-8 rounded-lg border border-outline-variant/10 text-center text-on-surface-variant">
                                             <span className="material-symbols-outlined text-4xl text-outline-variant/50 mb-2 block">verified</span>
-                                            No active crisis alerts requiring immediate intervention.
+                                            No active alerts requiring review.
                                         </div>
                                     )}
                                 </div>
