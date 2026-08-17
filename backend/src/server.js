@@ -8,33 +8,42 @@ const { Server } = require('socket.io');
 const prisma = require('./config/db');
 const apiRoutes = require('./routes/index');
 const jwt = require('jsonwebtoken');
-const { pipeline } = require('@huggingface/transformers');
+const { pipeline,env } = require('@huggingface/transformers');
+
 
 const app = express();
 const server = http.createServer(app);
 
-let emotionClassifier;
-let sentimentClassifier;
 const activeTimers = {}; // ⏱️ Keeps track of timeouts for active sessions
+
+let emotionClassifier;
 
 async function initializeAIModels() {
   try {
-    console.log("⏳ Loading Verified ONNX Multi-Model Engine Core...");
-    
-    // 1. Load the 6-class Emotion Model (For precise feelings & intensities)
-    emotionClassifier = await pipeline('text-classification', 'nicky48/emotion-english-distilroberta-base-ONNX');
-    console.log("✅ Emotion Classification Pipeline Loaded.");
+    console.log("⏳ Loading Single ONNX Emotion Engine...");
 
-    // 2. Load the Binary Sentiment Model (Your original model for auxiliary crisis/flag assistance)
-    sentimentClassifier = await pipeline('text-classification', 'Xenova/distilbert-base-uncased-finetuned-sst-2-english');
-    console.log("✅ Sentiment Validation Pipeline Loaded.");
-    
-    console.log("🚀 Both Safety & Emotion Engines Are Fully Active.");
+    emotionClassifier = await pipeline(
+      'text-classification', 
+      'onnx-community/emotion-english-distilroberta-base-ONNX',
+      { 
+        quantized: true,
+        // Extend request timeout for slow networks
+        fetch_kwargs: {
+          signal: AbortSignal.timeout(120000) // 120 seconds
+        }
+      }
+    );
+
+    console.log("🚀 Single AI Safety Engine Active.");
   } catch (err) {
-    console.error("❌ Models failed to load:", err);
+    console.error("❌ Model load failed:", err);
   }
 }
 initializeAIModels();
+
+env.cacheDir = './.model_cache';
+
+app.set('emotionClassifier', () => emotionClassifier);
 
 // Share the classifier instances securely with Express controllers
 app.set('emotionClassifier', () => emotionClassifier);
@@ -172,6 +181,10 @@ function startSessionTimer(sessionId, io) {
 }
 
 io.on('connection', (socket) => {
+  // 1. Join user's personal private room automatically based on their JWT id
+  if (socket.userData && socket.userData.id) {
+    socket.join(socket.userData.id);
+  }
 
   if (socket.userData.role === 'coach') {
     socket.join('available_coaches');
@@ -179,7 +192,6 @@ io.on('connection', (socket) => {
 
   socket.on('join_session', ({ sessionId }) => {
     socket.join(sessionId);
-    
   });
 
   socket.on('send_message', ({ sessionId, messageText }) => {
@@ -193,26 +205,17 @@ io.on('connection', (socket) => {
   });
 
   socket.on('extend_session_time', ({ sessionId }) => {
-      // Security Check: Only allow if the timer exists and hasn't fully expired yet
-      if (activeTimers[sessionId]) {
-        console.log(`🔄 Resetting timer for session: ${sessionId}`);
-        
-        // Clear the pending termination timeout
-        clearTimeout(activeTimers[sessionId].expirationTimeout);
-        
-        // Restart the 20-minute cycle completely
-        startSessionTimer(sessionId, io);
-        
-        // Inform the frontend that the clock has reset successfully
-        io.to(sessionId).emit('timer_extended', { 
-          sessionId, 
-          message: "Session extended by 20 minutes." 
-        });
-      }
-    });
-    
-  socket.on('disconnect', () => {
+    if (activeTimers[sessionId]) {
+      clearTimeout(activeTimers[sessionId].expirationTimeout);
+      startSessionTimer(sessionId, io);
+      io.to(sessionId).emit('timer_extended', { 
+        sessionId, 
+        message: "Session extended by 20 minutes." 
+      });
+    }
   });
+
+  socket.on('disconnect', () => {});
 });
 
 const PORT = process.env.PORT || 3000;

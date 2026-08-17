@@ -145,11 +145,19 @@ const sessionController = {
       const io = req.app.get('io');
       if (io) {
         io.emit('session_request_claimed', { sessionId: id });
-        io.emit(`session_scheduled_${session.user_id}`, {
-          sessionId: id,
-          scheduled_at: scheduledDate,
-          coachName: coachProfile.display_name_pool?.[0] || 'A Support Specialist'
-        });
+        io.to(session.user_id).emit('notification', {
+      id: Date.now(),
+      title: 'Session Scheduled',
+      message: `Your session with ${coachProfile.display_name_pool?.[0] || 'a coach'} is scheduled.`,
+      createdAt: new Date(),
+      link: '/sessions'
+    });
+
+    io.emit(`session_scheduled_${session.user_id}`, {
+      sessionId: id,
+      scheduled_at: scheduledDate,
+      coachName: coachProfile.display_name_pool?.[0] || 'A Support Specialist'
+    });
       }
     }
 
@@ -171,10 +179,17 @@ const sessionController = {
           io.emit('session_request_claimed', { sessionId: id });
 
           // CRITICAL: Notify the exact student/user who created it that their session is active!
-          io.emit(`session_accepted_${session.user_id}`, { 
-              sessionId: id,
-              coachName: coachProfile.display_name_pool?.[0] || 'A Support Specialist'
-          });
+          io.to(session.user_id).emit('notification', {
+      id: Date.now(),
+      title: 'Session Accepted',
+      message: `Your session with ${coachProfile.display_name_pool?.[0] || 'a coach'} is active!`,
+      createdAt: new Date(),
+      link: `/sessions/${id}`
+    });
+    io.emit(`session_accepted_${session.user_id}`, { 
+      sessionId: id,
+      coachName: coachProfile.display_name_pool?.[0] || 'A Support Specialist'
+    });
       }
     } 
     

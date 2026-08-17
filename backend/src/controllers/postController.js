@@ -76,10 +76,10 @@ async getAllPosts(req, res, next) {
   }
 },
 
-  async createPost(req, res, next) {
+async createPost(req, res, next) {
     try {
       const user_id = req.userData.id; 
-      const { content, language, display_name} = req.body; 
+      const { content, language, display_name } = req.body; 
       
       if (!content || typeof content !== 'string') {
         return res.status(400).json({ error: "Content field is required and must be a string." });
@@ -87,14 +87,14 @@ async getAllPosts(req, res, next) {
 
       const finalDisplayName = display_name || generateUniqueDisplayName();
 
-      // Define safe base defaults matching your Prisma schema enums
+      // Define default safe base values matching Prisma schema enums
       let detectedEmotion = 'ANXIOUS';
       let detectedIntensity = 'low';
       let is_flagged = false;
       let flag_level = 'safe'; 
       let is_hidden = false;
 
-      // 2. Immediate hardcoded crisis checking keyword loop
+      // 1. Immediate hardcoded emergency keyword check
       const highRiskTriggers = ["suicide", "kill myself", "end my life", "self harm", "want to die"];
       const hasEmergencyWord = content && highRiskTriggers.some(word => 
         content.toLowerCase().includes(word)
@@ -108,36 +108,29 @@ async getAllPosts(req, res, next) {
         detectedEmotion = 'SAD';
       }
 
-      // 3. AI Model Classification Execution
+      // 2. Single AI Model Inference Execution
       const getEmotionClassifier = req.app.get('emotionClassifier');
-      const getSentimentClassifier = req.app.get('sentimentClassifier');
-      
       const emotionClassifier = getEmotionClassifier ? getEmotionClassifier() : null;
-      const sentimentClassifier = getSentimentClassifier ? getSentimentClassifier() : null;
 
-      if (emotionClassifier && sentimentClassifier && !hasEmergencyWord) {
+      if (emotionClassifier && !hasEmergencyWord) {
         try {
-          // Run both models concurrently to save execution time
-          const [emotionPredictions, sentimentPredictions] = await Promise.all([
-            emotionClassifier(content),
-            sentimentClassifier(content)
-          ]);
+          // Run single quantized ONNX classification model
+          const predictions = await emotionClassifier(content);
 
-          // --- Part A: Precise Emotion & Intensity Assignment ---
-          if (emotionPredictions && emotionPredictions.length > 0) {
-            const emotionResult = emotionPredictions.reduce((highest, current) => 
+          if (predictions && predictions.length > 0) {
+            const topPrediction = predictions.reduce((highest, current) => 
               (current.score > highest.score) ? current : highest, 
-              emotionPredictions[0]
+              predictions[0]
             );
 
-            const rawLabel = emotionResult.label.toLowerCase(); // 'sadness', 'anger', 'fear', 'joy', 'love', 'surprise'
-            const score = emotionResult.score || 0;
+            const rawLabel = topPrediction.label.toLowerCase(); // 'sadness', 'anger', 'fear', 'joy', 'love', 'surprise'
+            const score = topPrediction.score || 0;
 
-            // Map Hugging Face model outputs directly to your Prisma EmotionType enums
+            // Map Hugging Face output to Prisma Emotion Enums
             switch (rawLabel) {
               case 'joy':
               case 'love':
-              case 'hopeful': // Added explicit model text variance support
+              case 'hopeful':
                 detectedEmotion = 'HOPEFUL';
                 break;
               case 'sadness':
@@ -157,7 +150,7 @@ async getAllPosts(req, res, next) {
                 detectedEmotion = 'ANXIOUS';
             }
 
-            // Dynamically Map Model Confidence Score to IntensityLevel enums
+            // Map confidence score to Intensity Levels
             if (score >= 0.85) {
               detectedIntensity = 'high';
             } else if (score >= 0.60) {
@@ -165,20 +158,13 @@ async getAllPosts(req, res, next) {
             } else {
               detectedIntensity = 'low';
             }
-          }
 
-          // --- Part B: Sentiment Validation & System Flag Safety Checking ---
-          if (sentimentPredictions && sentimentPredictions.length > 0) {
-            const sentimentResult = sentimentPredictions[0]; // SST-2 usually returns winning object at index 0
-            const sentimentLabel = sentimentResult.label.toLowerCase(); // "positive" or "negative"
-            const sentimentScore = sentimentResult.score || 0;
-
+            // --- Single-Model Sentiment & Crisis Evaluation ---
+            const isNegativeEmotion = ['sadness', 'fear', 'anger'].includes(rawLabel);
             const textLower = content.toLowerCase();
 
-            // Crisis escalation block if the post is extremely negative and matches critical states
-            if (sentimentLabel === 'negative' && sentimentScore >= 0.98 && detectedEmotion === 'SAD' && detectedEmotion === 'OVERWHELMED') {
-              
-              // Check for fatigue nuance exceptions
+            // Escalation logic based on emotion + score
+            if (isNegativeEmotion && score >= 0.95 && (detectedEmotion === 'SAD' || textLower.includes('overwhelmed'))) {
               const fatigueKeywords = ["tired", "exhausted", "sleepy", "drained"];
               const isJustFatigued = fatigueKeywords.some(word => textLower.includes(word));
 
@@ -193,19 +179,16 @@ async getAllPosts(req, res, next) {
                 is_hidden = true;
                 detectedIntensity = 'high'; 
               }
-            } 
-            // Standard concerning marker if negative score is moderately high and it's not a positive emotion
-            else if (sentimentLabel === 'negative' && sentimentScore >= 0.80 && detectedEmotion !== 'HOPEFUL') {
+            } else if (isNegativeEmotion && score >= 0.80) {
               is_flagged = true;
               flag_level = 'concerning';
             }
           }
-
         } catch (classifierError) {
-          console.error("🚨 Multi-Model Pipeline Error, falling back to defaults:", classifierError);
+          console.error("🚨 Single Model Engine Error, using defaults:", classifierError);
         }
 
-        // Contextual sub-parsing keyword overrides (Runs safely right after model steps)
+        // Contextual keyword overrides
         const textLower = content.toLowerCase();
         if (textLower.includes('hopeful') || textLower.includes('hope') || textLower.includes('happy') || textLower.includes('glad') || textLower.includes('excited')) {
           detectedEmotion = 'HOPEFUL';
@@ -220,14 +203,13 @@ async getAllPosts(req, res, next) {
           detectedEmotion = 'NUMB';
         }
       }
-      
 
-      // Format casing configurations securely for database injection
+      // Format casing strictly for Database injection
       const normalizedIntensity = detectedIntensity.toLowerCase(); 
       const normalizedLanguage = language ? language.toLowerCase() : "en";
       const normalizedFlagLevel = flag_level.toLowerCase();
 
-      // 4. Nested Database Atomic Multi-Write Execution
+      // 3. Atomic Multi-Write Database Operations
       const post = await prisma.post.create({
         data: { 
           user_id, 
@@ -253,7 +235,7 @@ async getAllPosts(req, res, next) {
         }
       });
 
-      // Emit tracking adjustments via Socket.io Server Context
+      // Emit metrics updates via Socket.io
       const io = req.app.get('io');
       if (io) {
         io.emit('admin_metrics_update', {
@@ -262,7 +244,7 @@ async getAllPosts(req, res, next) {
         });
       }
       
-      // 5. Automated Coach Crisis Room Assignment Interception Logic
+      // 4. Automated Coach Emergency Handling
       if (post.flag_level === 'crisis') {
         const availableCoach = await prisma.coach.findFirst({
           where: { availability: 'available' },
@@ -272,7 +254,7 @@ async getAllPosts(req, res, next) {
         let autoSession;
 
         if (availableCoach) {
-          const [sessionResult, coachResult] = await prisma.$transaction([
+          const [sessionResult] = await prisma.$transaction([
             prisma.session.create({
               data: {
                 user_id: user_id,
@@ -326,20 +308,13 @@ async getAllPosts(req, res, next) {
           io.emit('crisis_alert', { postId: post.id, content: post.content, timestamp: post.created_at });
         }
 
-        if (post.flag_level === 'crisis') {
-          return res.status(403).json({
-            status: "INTERCEPTED",
-            message: "Your post has been kept private. We hear you, and you are not alone. Let's connect you with a supportive space right now.\n iCall (9152987821), Vandrevala Foundation (1860-2662-345)",
-            sessionId: autoSession.id 
-          });
-        } else {
-          return res.status(201).json({
-            status: "AUTO_SESSION_CREATED",
-            post: post,
-            sessionId: autoSession.id
-          });
-        }
+        return res.status(403).json({
+          status: "INTERCEPTED",
+          message: "Your post has been kept private. We hear you, and you are not alone. Let's connect you with a supportive space right now.\n iCall (9152987821), Vandrevala Foundation (1860-2662-345)",
+          sessionId: autoSession.id 
+        });
       }
+
       return res.status(201).json(post);
     } catch (error) {
       next(error);

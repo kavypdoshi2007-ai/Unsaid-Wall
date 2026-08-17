@@ -12,7 +12,6 @@ const announcementController = {
         return res.status(400).json({ error: "Admin ID and content are required fields" });
       }
 
-      console.log("Request Body:", req.body);
       const newAnnouncement = await prisma.announcement.create({
         data: {
           admin: {
@@ -24,6 +23,17 @@ const announcementController = {
           expires_at: expires_at ? new Date(expires_at) : null
         }
       });
+
+      const io = req.app.get('io');
+      if (io) {
+        io.emit('new_announcement', {
+          id: newAnnouncement.id,
+          title: 'New Announcement',
+          message: content.slice(0, 60) + '...',
+          createdAt: new Date(),
+          link: '/announcements'
+        });
+      }
 
       return res.status(201).json(newAnnouncement);
     } catch (error) {

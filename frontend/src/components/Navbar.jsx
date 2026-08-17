@@ -1,44 +1,151 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import Cookies from 'js-cookie';
+import { io } from 'socket.io-client';
 
 export default function Navbar() {
     const navigate = useNavigate();
     const location = useLocation();
 
-    // Helper function to check if the path is active
     const isActive = (path) => location.pathname === path;
 
-    // --- State to hold the current user's role ---
+    // Authentication & Role State
     const [userRole, setUserRole] = useState('guest');
     const [isAuthenticated, setIsAuthenticated] = useState(false);
 
-    // --- Extract Role from Token on Mount ---
+    // Notification State
+    const [notifications, setNotifications] = useState([]);
+    const [isOpen, setIsOpen] = useState(false);
+    const dropdownRef = useRef(null);
+
+    // Filter unread notifications count
+    const unreadCount = notifications.filter(n => !n.read).length;
+
+    // --- Token Parsing, Auth Sync & Socket Initializer ---
     useEffect(() => {
-        const token = localStorage.getItem('token');
-        if (token && token !== 'null' && token !== 'undefined' && token.length > 10) {
-            setIsAuthenticated(true);
-            try {
-                const base64Url = token.split('.')[1];
-                const parsedToken = JSON.parse(atob(base64Url));
-                setUserRole(parsedToken.role || 'user');
-            } catch (e) {
-                console.error("Failed to parse token in Navbar:", e);
-                setUserRole('user'); // Fallback
-            }
-        } else {
+        // Read token from localStorage or cookies
+        const token = localStorage.getItem('token') || Cookies.get('token');
+        
+        if (!token || token === 'null' || token === 'undefined') {
             setIsAuthenticated(false);
             setUserRole('guest');
+            return;
         }
-    }, [location.pathname]);
+
+        let currentUserId = null;
+        try {
+            const base64Url = token.split('.')[1];
+            const parsedToken = JSON.parse(atob(base64Url));
+            
+            // Check if token is expired
+            if (parsedToken.exp && parsedToken.exp * 1000 < Date.now()) {
+                localStorage.removeItem('token');
+                Cookies.remove('token', { path: '/' });
+                setIsAuthenticated(false);
+                setUserRole('guest');
+                return;
+            }
+
+            // Sync user state and role
+            currentUserId = parsedToken.id || parsedToken.user_id;
+            setIsAuthenticated(true);
+            setUserRole(parsedToken.role || 'user');
+
+        } catch (e) {
+            console.error("Token parsing error:", e);
+            setIsAuthenticated(false);
+            setUserRole('guest');
+            return;
+        }
+
+        // Initialize socket instance
+        const socket = io('https://diminish-waving-shore.ngrok-free.dev', {
+            auth: { token },
+            transports: ['websocket', 'polling'],
+            reconnection: true,
+            reconnectionAttempts: 5,
+            reconnectionDelay: 1000
+        });
+
+        socket.on('connect', () => {
+            if (currentUserId) {
+                socket.emit('join_room', currentUserId);
+            }
+        });
+
+        const addNotification = (notif) => {
+            setNotifications((prev) => [
+                {
+                    id: notif.id || Date.now(),
+                    title: notif.title || 'Notification',
+                    message: notif.message || '',
+                    createdAt: notif.createdAt || new Date(),
+                    link: notif.link || '#',
+                    read: false
+                },
+                ...prev
+            ]);
+        };
+
+        // Event Listeners
+        socket.on('new_announcement', addNotification);
+        socket.on('notification', addNotification);
+
+        if (currentUserId) {
+            socket.on(`session_accepted_${currentUserId}`, (data) => {
+                addNotification({
+                    title: 'Session Active',
+                    message: `Your session with ${data.coachName || 'a coach'} is now live!`,
+                    link: `/sessions/${data.sessionId || ''}`
+                });
+            });
+
+            socket.on(`session_scheduled_${currentUserId}`, (data) => {
+                addNotification({
+                    title: 'Session Scheduled',
+                    message: `Your session with ${data.coachName || 'a coach'} has been booked.`,
+                    link: '/sessions'
+                });
+            });
+        }
+
+        // Clean disconnect guard
+        return () => {
+            socket.off('new_announcement');
+            socket.off('notification');
+            if (currentUserId) {
+                socket.off(`session_accepted_${currentUserId}`);
+                socket.off(`session_scheduled_${currentUserId}`);
+            }
+            
+            if (socket.connected) {
+                socket.disconnect();
+            } else {
+                socket.once('connect', () => socket.disconnect());
+            }
+        };
+    }, [location]); // Depend on location so user state stays synchronized on route updates
+
+    // Close dropdown on click outside
+    useEffect(() => {
+        const handleClickOutside = (event) => {
+            if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
+                setIsOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, []);
+
+    const markAllAsRead = () => {
+        setNotifications(prev => prev.map(n => ({ ...n, read: true })));
+    };
 
     const handleLogout = async () => {
         try {
             await fetch('https://diminish-waving-shore.ngrok-free.dev/api/users/logout', {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json'
-                }
+                headers: { 'Content-Type': 'application/json' }
             });
         } catch (err) {
             console.error("Backend logout clean failed:", err);
@@ -46,6 +153,8 @@ export default function Navbar() {
 
         Cookies.remove('token', { path: '/' });
         localStorage.removeItem('token');
+        setIsAuthenticated(false);
+        setUserRole('guest');
         window.location.href = '/login';
     };
 
@@ -55,7 +164,7 @@ export default function Navbar() {
             <header className="fixed top-0 left-0 w-full z-50 bg-surface/80 backdrop-blur-md shadow-[0px_4px_20px_rgba(5,139,3,0.05)] border-b border-outline-variant/10">
                 <div className="flex items-center justify-between px-6 h-16 w-full max-w-screen-xl mx-auto">
 
-                    {/* Dynamic Logo Click based on Role */}
+                    {/* Dynamic Logo Click */}
                     <div
                         onClick={() => {
                             if (!isAuthenticated) navigate('/');
@@ -69,169 +178,116 @@ export default function Navbar() {
                         <h1 className="font-display-lg-mobile text-[20px] text-primary tracking-tight font-bold">Unsaid Wall</h1>
                     </div>
 
-                    {/* Desktop Navigation Links */}
-                    <div className="hidden md:flex items-center gap-6">
+                    {/* Right Navigation Controls */}
+                    <div className="flex items-center gap-4">
 
-                        {/* 1. GUEST VIEW */}
-                        {!isAuthenticated && (
-                            <>
-                                <button onClick={() => navigate('/guest-wall')} className={`font-label-sm font-semibold transition-colors cursor-pointer ${isActive('/guest-wall') ? 'text-primary bg-primary-container/20 px-4 py-2 rounded-full' : 'text-outline hover:text-primary'}`}>TheWall</button>
-                                <button onClick={() => navigate('/coach-directory')} className={`font-label-sm font-semibold transition-colors cursor-pointer ${isActive('/coach-directory') ? 'text-primary bg-primary-container/20 px-4 py-2 rounded-full' : 'text-outline hover:text-primary'}`}>Coaches</button>
-                                <button onClick={() => navigate('/resources')} className={`font-label-sm font-semibold transition-colors cursor-pointer ${isActive('/resources') ? 'text-primary bg-primary-container/20 px-4 py-2 rounded-full' : 'text-outline hover:text-primary'}`}>Resource Library</button>
-                                <button onClick={() => navigate('/announcements')} className={`font-label-sm font-semibold transition-colors cursor-pointer ${isActive('/announcements') ? 'text-primary bg-primary-container/20 px-4 py-2 rounded-full' : 'text-outline hover:text-primary'}`}>Announcements</button>
-                                <button onClick={() => navigate('/login')} className="py-2 px-6 bg-primary text-on-primary rounded-full font-label-sm font-bold hover:opacity-90 transition-opacity cursor-pointer">Login / Register</button>
-                            </>
+                        {/* DESKTOP LINKS */}
+                        <div className="hidden md:flex items-center gap-6">
+                            {!isAuthenticated && (
+                                <>
+                                    <button onClick={() => navigate('/guest-wall')} className={`font-label-sm font-semibold transition-colors cursor-pointer ${isActive('/guest-wall') ? 'text-primary bg-primary-container/20 px-4 py-2 rounded-full' : 'text-outline hover:text-primary'}`}>TheWall</button>
+                                    <button onClick={() => navigate('/coach-directory')} className={`font-label-sm font-semibold transition-colors cursor-pointer ${isActive('/coach-directory') ? 'text-primary bg-primary-container/20 px-4 py-2 rounded-full' : 'text-outline hover:text-primary'}`}>Coaches</button>
+                                    <button onClick={() => navigate('/resources')} className={`font-label-sm font-semibold transition-colors cursor-pointer ${isActive('/resources') ? 'text-primary bg-primary-container/20 px-4 py-2 rounded-full' : 'text-outline hover:text-primary'}`}>Resource Library</button>
+                                    <button onClick={() => navigate('/announcements')} className={`font-label-sm font-semibold transition-colors cursor-pointer ${isActive('/announcements') ? 'text-primary bg-primary-container/20 px-4 py-2 rounded-full' : 'text-outline hover:text-primary'}`}>Announcements</button>
+                                    <button onClick={() => navigate('/login')} className="py-2 px-6 bg-primary text-on-primary rounded-full font-label-sm font-bold hover:opacity-90 transition-opacity cursor-pointer">Login / Register</button>
+                                </>
+                            )}
+
+                            {isAuthenticated && userRole === 'user' && (
+                                <>
+                                    <button onClick={() => navigate('/user-wall')} className={`font-label-sm font-semibold transition-colors cursor-pointer ${isActive('/user-wall') ? 'text-primary bg-primary-container/20 px-4 py-2 rounded-full' : 'text-outline hover:text-primary'}`}>TheWall</button>
+                                    <button onClick={() => navigate('/emotion-journal')} className={`font-label-sm font-semibold transition-colors cursor-pointer ${isActive('/emotion-journal') ? 'text-primary bg-primary-container/20 px-4 py-2 rounded-full' : 'text-outline hover:text-primary'}`}>Journal</button>
+                                    <button onClick={() => navigate('/coach-profile')} className={`font-label-sm font-semibold transition-colors cursor-pointer ${isActive('/coach-profile') ? 'text-primary bg-primary-container/20 px-4 py-2 rounded-full' : 'text-outline hover:text-primary'}`}>Coaches</button>
+                                    <button onClick={() => navigate('/sessions')} className={`font-label-sm font-semibold transition-colors cursor-pointer ${isActive('/sessions') ? 'text-primary bg-primary-container/20 px-4 py-2 rounded-full' : 'text-outline hover:text-primary'}`}>Sessions</button>
+                                    <button onClick={() => navigate('/resources')} className={`font-label-sm font-semibold transition-colors cursor-pointer ${isActive('/resources') ? 'text-primary bg-primary-container/20 px-4 py-2 rounded-full' : 'text-outline hover:text-primary'}`}>Resource Library</button>
+                                    <button onClick={() => navigate('/announcements')} className={`font-label-sm font-semibold transition-colors cursor-pointer ${isActive('/announcements') ? 'text-primary bg-primary-container/20 px-4 py-2 rounded-full' : 'text-outline hover:text-primary'}`}>Announcements</button>
+                                </>
+                            )}
+
+                            {isAuthenticated && userRole === 'coach' && (
+                                <>
+                                    <button onClick={() => navigate('/coach-dashboard')} className={`font-label-sm font-semibold transition-colors cursor-pointer ${isActive('/coach-dashboard') ? 'text-primary bg-primary-container/20 px-4 py-2 rounded-full' : 'text-outline hover:text-primary'}`}>Dashboard</button>
+                                    <button onClick={() => navigate('/sessions')} className={`font-label-sm font-semibold transition-colors cursor-pointer ${isActive('/sessions') ? 'text-primary bg-primary-container/20 px-4 py-2 rounded-full' : 'text-outline hover:text-primary'}`}>Sessions</button>
+                                    <button onClick={() => navigate('/resources')} className={`font-label-sm font-semibold transition-colors cursor-pointer ${isActive('/resources') ? 'text-primary bg-primary-container/20 px-4 py-2 rounded-full' : 'text-outline hover:text-primary'}`}>Resource Library</button>
+                                    <button onClick={() => navigate('/announcements')} className={`font-label-sm font-semibold transition-colors cursor-pointer ${isActive('/announcements') ? 'text-primary bg-primary-container/20 px-4 py-2 rounded-full' : 'text-outline hover:text-primary'}`}>Announcements</button>
+                                    <button onClick={() => navigate('/guest-wall')} className={`font-label-sm font-semibold transition-colors cursor-pointer ${isActive('/guest-wall') ? 'text-primary bg-primary-container/20 px-4 py-2 rounded-full' : 'text-outline hover:text-primary'}`}>TheWall</button>
+                                </>
+                            )}
+
+                            {isAuthenticated && userRole === 'admin' && (
+                                <>
+                                    <button onClick={() => navigate('/admin-dashboard')} className={`font-label-sm font-semibold transition-colors cursor-pointer ${isActive('/admin-dashboard') ? 'text-primary bg-primary-container/20 px-4 py-2 rounded-full' : 'text-outline hover:text-primary'}`}>Admin Dashboard</button>
+                                    <button onClick={() => navigate('/admin-moderation')} className={`font-label-sm font-semibold transition-colors cursor-pointer ${isActive('/admin-moderation') ? 'text-primary bg-primary-container/20 px-4 py-2 rounded-full' : 'text-outline hover:text-primary'}`}>Moderation</button>
+                                    <button onClick={() => navigate('/announcements')} className={`font-label-sm font-semibold transition-colors cursor-pointer ${isActive('/announcements') ? 'text-primary bg-primary-container/20 px-4 py-2 rounded-full' : 'text-outline hover:text-primary'}`}>Announcements</button>
+                                </>
+                            )}
+                        </div>
+
+                        {/* 🔔 NOTIFICATION BELL DROPDOWN */}
+                        {isAuthenticated && (
+                            <div className="relative" ref={dropdownRef}>
+                                <button
+                                    onClick={() => {
+                                        setIsOpen(!isOpen);
+                                        if (!isOpen) markAllAsRead();
+                                    }}
+                                    className="relative p-2 rounded-full hover:bg-surface-container transition-colors cursor-pointer text-on-surface flex items-center justify-center"
+                                >
+                                    <span className="material-symbols-outlined text-2xl">notifications</span>
+                                    {unreadCount > 0 && (
+                                        <span className="absolute top-1 right-1 bg-error text-white text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center animate-pulse">
+                                            {unreadCount}
+                                        </span>
+                                    )}
+                                </button>
+
+                                {/* Dropdown Menu */}
+                                {isOpen && (
+                                    <div className="absolute right-0 mt-2 w-80 bg-surface border border-outline-variant/30 rounded-2xl shadow-xl overflow-hidden z-50">
+                                        <div className="p-3 border-b border-outline-variant/20 flex items-center justify-between bg-surface-container-low">
+                                            <h3 className="text-xs font-bold uppercase tracking-wider text-primary">Notifications</h3>
+                                            <span className="text-[10px] text-on-surface-variant">{notifications.length} total</span>
+                                        </div>
+
+                                        <div className="max-h-72 overflow-y-auto divide-y divide-outline-variant/10">
+                                            {notifications.length === 0 ? (
+                                                <div className="p-6 text-center text-xs text-on-surface-variant italic">
+                                                    No new notifications
+                                                </div>
+                                            ) : (
+                                                notifications.map((n) => (
+                                                    <div
+                                                        key={n.id}
+                                                        onClick={() => {
+                                                            setIsOpen(false);
+                                                            if (n.link) navigate(n.link);
+                                                        }}
+                                                        className={`p-3 text-xs hover:bg-surface-container transition-colors cursor-pointer ${!n.read ? 'bg-primary/5' : ''}`}
+                                                    >
+                                                        <div className="font-bold text-on-surface mb-0.5">{n.title}</div>
+                                                        <div className="text-on-surface-variant text-[11px] line-clamp-2">{n.message}</div>
+                                                    </div>
+                                                ))
+                                            )}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
                         )}
 
-                        {/* 2. STANDARD USER VIEW */}
-                        {isAuthenticated && userRole === 'user' && (
-                            <>
-                                <button onClick={() => navigate('/user-wall')} className={`font-label-sm font-semibold transition-colors cursor-pointer ${isActive('/user-wall') ? 'text-primary bg-primary-container/20 px-4 py-2 rounded-full' : 'text-outline hover:text-primary'}`}>TheWall</button>
-                                <button onClick={() => navigate('/emotion-journal')} className={`font-label-sm font-semibold transition-colors cursor-pointer ${isActive('/emotion-journal') ? 'text-primary bg-primary-container/20 px-4 py-2 rounded-full' : 'text-outline hover:text-primary'}`}>Journal</button>
-                                <button onClick={() => navigate('/coach-profile')} className={`font-label-sm font-semibold transition-colors cursor-pointer ${isActive('/coach-profile') ? 'text-primary bg-primary-container/20 px-4 py-2 rounded-full' : 'text-outline hover:text-primary'}`}>Coaches</button>
-                                <button onClick={() => navigate('/sessions')} className={`font-label-sm font-semibold transition-colors cursor-pointer ${isActive('/sessions') ? 'text-primary bg-primary-container/20 px-4 py-2 rounded-full' : 'text-outline hover:text-primary'}`}>Sessions</button>
-                                <button onClick={() => navigate('/resources')} className={`font-label-sm font-semibold transition-colors cursor-pointer ${isActive('/resources') ? 'text-primary bg-primary-container/20 px-4 py-2 rounded-full' : 'text-outline hover:text-primary'}`}>Resource Library</button>
-                                <button onClick={() => navigate('/announcements')} className={`font-label-sm font-semibold transition-colors cursor-pointer ${isActive('/announcements') ? 'text-primary bg-primary-container/20 px-4 py-2 rounded-full' : 'text-outline hover:text-primary'}`}>Announcements</button>
-                                <button onClick={handleLogout} className="py-2 px-4 bg-outline/10 text-outline rounded-full font-label-sm font-bold hover:bg-error/10 hover:text-error transition-all cursor-pointer">Logout</button>
-                            </>
-                        )}
-
-                        {/* 3. COACH VIEW */}
-                        {isAuthenticated && userRole === 'coach' && (
-                            <>
-                                <button onClick={() => navigate('/coach-dashboard')} className={`font-label-sm font-semibold transition-colors cursor-pointer ${isActive('/coach-dashboard') ? 'text-primary bg-primary-container/20 px-4 py-2 rounded-full' : 'text-outline hover:text-primary'}`}>Dashboard</button>
-                                <button onClick={() => navigate('/sessions')} className={`font-label-sm font-semibold transition-colors cursor-pointer ${isActive('/sessions') ? 'text-primary bg-primary-container/20 px-4 py-2 rounded-full' : 'text-outline hover:text-primary'}`}>Sessions</button>
-                                <button onClick={() => navigate('/resources')} className={`font-label-sm font-semibold transition-colors cursor-pointer ${isActive('/resources') ? 'text-primary bg-primary-container/20 px-4 py-2 rounded-full' : 'text-outline hover:text-primary'}`}>Resource Library</button>
-                                <button onClick={() => navigate('/announcements')} className={`font-label-sm font-semibold transition-colors cursor-pointer ${isActive('/announcements') ? 'text-primary bg-primary-container/20 px-4 py-2 rounded-full' : 'text-outline hover:text-primary'}`}>Announcements</button>
-                                <button onClick={() => navigate('/guest-wall')} className={`font-label-sm font-semibold transition-colors cursor-pointer ${isActive('/guest-wall') ? 'text-primary bg-primary-container/20 px-4 py-2 rounded-full' : 'text-outline hover:text-primary'}`}>TheWall</button>
-                                <button onClick={handleLogout} className="py-2 px-4 bg-outline/10 text-outline rounded-full font-label-sm font-bold hover:bg-error/10 hover:text-error transition-all cursor-pointer">Logout</button>
-                            </>
-                        )}
-
-                        {/* 4. ADMIN VIEW */}
-                        {isAuthenticated && userRole === 'admin' && (
-                            <>
-                                <button onClick={() => navigate('/admin-dashboard')} className={`font-label-sm font-semibold transition-colors cursor-pointer ${isActive('/admin-dashboard') ? 'text-primary bg-primary-container/20 px-4 py-2 rounded-full' : 'text-outline hover:text-primary'}`}>Admin Dashboard</button>
-                                <button onClick={() => navigate('/admin-moderation')} className={`font-label-sm font-semibold transition-colors cursor-pointer ${isActive('/admin-moderation') ? 'text-primary bg-primary-container/20 px-4 py-2 rounded-full' : 'text-outline hover:text-primary'}`}>Moderation</button>
-                                <button onClick={() => navigate('/announcements')} className={`font-label-sm font-semibold transition-colors cursor-pointer ${isActive('/announcements') ? 'text-primary bg-primary-container/20 px-4 py-2 rounded-full' : 'text-outline hover:text-primary'}`}>Announcements</button>
-                                <button onClick={handleLogout} className="py-2 px-4 bg-outline/10 text-outline rounded-full font-label-sm font-bold hover:bg-error/10 hover:text-error transition-all cursor-pointer">Logout</button>
-                            </>
+                        {isAuthenticated && (
+                            <button onClick={handleLogout} className="hidden md:block py-2 px-4 bg-outline/10 text-outline rounded-full font-label-sm font-bold hover:bg-error/10 hover:text-error transition-all cursor-pointer">
+                                Logout
+                            </button>
                         )}
                     </div>
                 </div>
             </header>
 
             {/* MOBILE BOTTOM NAVBAR */}
-            <nav className="fixed bottom-0 left-0 w-full md:hidden bg-surface/80 dark:bg-inverse-surface/80 backdrop-blur-xl shadow-[0px_-4px_24px_rgba(5,139,3,0.08)] z-50 rounded-t-xl overflow-x-auto hide-scrollbar">
+            <nav className="fixed bottom-0 left-0 w-full md:hidden bg-surface/80 backdrop-blur-xl shadow-[0px_-4px_24px_rgba(5,139,3,0.08)] z-50 rounded-t-xl overflow-x-auto hide-scrollbar">
                 <div className="flex justify-around items-center px-2 py-3 pb-safe min-w-max mx-auto gap-2">
-
-                    {/* 1. GUEST VIEW */}
-                    {!isAuthenticated && (
-                        <>
-                            <button onClick={() => navigate('/guest-wall')} className={`flex flex-col items-center justify-center cursor-pointer transition-colors ${isActive('/guest-wall') ? 'bg-primary-container text-on-primary-container rounded-full px-5 py-1.5' : 'text-on-surface-variant hover:text-primary px-2 py-1'}`}>
-                                <span className="material-symbols-outlined mb-1 text-xl" style={{ fontVariationSettings: isActive('/guest-wall') ? "'FILL' 1" : "'FILL' 0" }}>auto_awesome</span>
-                                <span className="font-label-sm text-[10px] font-semibold whitespace-nowrap">TheWall</span>
-                            </button>
-                            <button onClick={() => navigate('/coach-directory')} className={`flex flex-col items-center justify-center cursor-pointer transition-colors ${isActive('/coach-directory') ? 'bg-primary-container text-on-primary-container rounded-full px-5 py-1.5' : 'text-on-surface-variant hover:text-primary px-2 py-1'}`}>
-                                <span className="material-symbols-outlined mb-1 text-xl" style={{ fontVariationSettings: isActive('/coach-directory') ? "'FILL' 1" : "'FILL' 0" }}>psychology</span>
-                                <span className="font-label-sm text-[10px] font-semibold whitespace-nowrap">Coaches</span>
-                            </button>
-                            <button onClick={() => navigate('/resources')} className={`flex flex-col items-center justify-center cursor-pointer transition-colors ${isActive('/resources') ? 'bg-primary-container text-on-primary-container rounded-full px-5 py-1.5' : 'text-on-surface-variant hover:text-primary px-2 py-1'}`}>
-                                <span className="material-symbols-outlined mb-1 text-xl" style={{ fontVariationSettings: isActive('/resources') ? "'FILL' 1" : "'FILL' 0" }}>local_library</span>
-                                <span className="font-label-sm text-[10px] font-semibold whitespace-nowrap">Resource Library</span>
-                            </button>
-                            <button onClick={() => navigate('/announcements')} className={`flex flex-col items-center justify-center cursor-pointer transition-colors ${isActive('/announcements') ? 'bg-primary-container text-on-primary-container rounded-full px-5 py-1.5' : 'text-on-surface-variant hover:text-primary px-2 py-1'}`}>
-                                <span className="material-symbols-outlined mb-1 text-xl" style={{ fontVariationSettings: isActive('/announcements') ? "'FILL' 1" : "'FILL' 0" }}>campaign</span>
-                                <span className="font-label-sm text-[10px] font-semibold whitespace-nowrap">Announcements</span>
-                            </button>
-                            <button onClick={() => navigate('/login')} className={`flex flex-col items-center justify-center cursor-pointer transition-colors ${isActive('/login') ? 'bg-primary-container text-on-primary-container rounded-full px-5 py-1.5' : 'text-on-surface-variant hover:text-primary px-2 py-1'}`}>
-                                <span className="material-symbols-outlined mb-1 text-xl" style={{ fontVariationSettings: isActive('/login') ? "'FILL' 1" : "'FILL' 0" }}>login</span>
-                                <span className="font-label-sm text-[10px] font-semibold whitespace-nowrap">Login / Register</span>
-                            </button>
-                        </>
-                    )}
-
-                    {/* 2. STANDARD USER VIEW */}
-                    {isAuthenticated && userRole === 'user' && (
-                        <>
-                            <button onClick={() => navigate('/user-wall')} className={`flex flex-col items-center justify-center cursor-pointer transition-colors ${isActive('/user-wall') ? 'bg-primary-container text-on-primary-container rounded-full px-5 py-1.5' : 'text-on-surface-variant hover:text-primary px-2 py-1'}`}>
-                                <span className="material-symbols-outlined mb-1 text-xl" style={{ fontVariationSettings: isActive('/user-wall') ? "'FILL' 1" : "'FILL' 0" }}>auto_awesome</span>
-                                <span className="font-label-sm text-[10px] font-semibold whitespace-nowrap">TheWall</span>
-                            </button>
-                            <button onClick={() => navigate('/emotion-journal')} className={`flex flex-col items-center justify-center cursor-pointer transition-colors ${isActive('/emotion-journal') ? 'bg-primary-container text-on-primary-container rounded-full px-5 py-1.5' : 'text-on-surface-variant hover:text-primary px-2 py-1'}`}>
-                                <span className="material-symbols-outlined mb-1 text-xl" style={{ fontVariationSettings: isActive('/emotion-journal') ? "'FILL' 1" : "'FILL' 0" }}>auto_stories</span>
-                                <span className="font-label-sm text-[10px] font-semibold whitespace-nowrap">Journal</span>
-                            </button>
-                            <button onClick={() => navigate('/coach-profile')} className={`flex flex-col items-center justify-center cursor-pointer transition-colors ${isActive('/coach-profile') ? 'bg-primary-container text-on-primary-container rounded-full px-5 py-1.5' : 'text-on-surface-variant hover:text-primary px-2 py-1'}`}>
-                                <span className="material-symbols-outlined mb-1 text-xl" style={{ fontVariationSettings: isActive('/coach-profile') ? "'FILL' 1" : "'FILL' 0" }}>psychology</span>
-                                <span className="font-label-sm text-[10px] font-semibold whitespace-nowrap">Coaches</span>
-                            </button>
-                            <button onClick={() => navigate('/sessions')} className={`flex flex-col items-center justify-center cursor-pointer transition-colors ${isActive('/sessions') ? 'bg-primary-container text-on-primary-container rounded-full px-5 py-1.5' : 'text-on-surface-variant hover:text-primary px-2 py-1'}`}>
-                                <span className="material-symbols-outlined mb-1 text-xl" style={{ fontVariationSettings: isActive('/sessions') ? "'FILL' 1" : "'FILL' 0" }}>forum</span>
-                                <span className="font-label-sm text-[10px] font-semibold whitespace-nowrap">Sessions</span>
-                            </button>
-                            <button onClick={() => navigate('/resources')} className={`flex flex-col items-center justify-center cursor-pointer transition-colors ${isActive('/resources') ? 'bg-primary-container text-on-primary-container rounded-full px-5 py-1.5' : 'text-on-surface-variant hover:text-primary px-2 py-1'}`}>
-                                <span className="material-symbols-outlined mb-1 text-xl" style={{ fontVariationSettings: isActive('/resources') ? "'FILL' 1" : "'FILL' 0" }}>local_library</span>
-                                <span className="font-label-sm text-[10px] font-semibold whitespace-nowrap">Resource Library</span>
-                            </button>
-                            <button onClick={() => navigate('/announcements')} className={`flex flex-col items-center justify-center cursor-pointer transition-colors ${isActive('/announcements') ? 'bg-primary-container text-on-primary-container rounded-full px-5 py-1.5' : 'text-on-surface-variant hover:text-primary px-2 py-1'}`}>
-                                <span className="material-symbols-outlined mb-1 text-xl" style={{ fontVariationSettings: isActive('/announcements') ? "'FILL' 1" : "'FILL' 0" }}>campaign</span>
-                                <span className="font-label-sm text-[10px] font-semibold whitespace-nowrap">Announcements</span>
-                            </button>
-                            <button onClick={handleLogout} className="flex flex-col items-center justify-center text-on-surface-variant hover:text-error px-2 py-1 transition-colors cursor-pointer">
-                                <span className="material-symbols-outlined mb-1 text-xl">logout</span>
-                                <span className="font-label-sm text-[10px] font-semibold whitespace-nowrap">Logout</span>
-                            </button>
-                        </>
-                    )}
-
-                    {/* 3. COACH VIEW */}
-                    {isAuthenticated && userRole === 'coach' && (
-                        <>
-                            <button onClick={() => navigate('/coach-dashboard')} className={`flex flex-col items-center justify-center cursor-pointer transition-colors ${isActive('/coach-dashboard') ? 'bg-primary-container text-on-primary-container rounded-full px-5 py-1.5' : 'text-on-surface-variant hover:text-primary px-2 py-1'}`}>
-                                <span className="material-symbols-outlined mb-1 text-xl" style={{ fontVariationSettings: isActive('/coach-dashboard') ? "'FILL' 1" : "'FILL' 0" }}>dashboard</span>
-                                <span className="font-label-sm text-[10px] font-semibold whitespace-nowrap">Dashboard</span>
-                            </button>
-                            <button onClick={() => navigate('/sessions')} className={`flex flex-col items-center justify-center cursor-pointer transition-colors ${isActive('/sessions') ? 'bg-primary-container text-on-primary-container rounded-full px-5 py-1.5' : 'text-on-surface-variant hover:text-primary px-2 py-1'}`}>
-                                <span className="material-symbols-outlined mb-1 text-xl" style={{ fontVariationSettings: isActive('/sessions') ? "'FILL' 1" : "'FILL' 0" }}>forum</span>
-                                <span className="font-label-sm text-[10px] font-semibold whitespace-nowrap">Sessions</span>
-                            </button>
-                            <button onClick={() => navigate('/resources')} className={`flex flex-col items-center justify-center cursor-pointer transition-colors ${isActive('/resources') ? 'bg-primary-container text-on-primary-container rounded-full px-5 py-1.5' : 'text-on-surface-variant hover:text-primary px-2 py-1'}`}>
-                                <span className="material-symbols-outlined mb-1 text-xl" style={{ fontVariationSettings: isActive('/resources') ? "'FILL' 1" : "'FILL' 0" }}>local_library</span>
-                                <span className="font-label-sm text-[10px] font-semibold whitespace-nowrap">Resource Library</span>
-                            </button>
-                            <button onClick={() => navigate('/announcements')} className={`flex flex-col items-center justify-center cursor-pointer transition-colors ${isActive('/announcements') ? 'bg-primary-container text-on-primary-container rounded-full px-5 py-1.5' : 'text-on-surface-variant hover:text-primary px-2 py-1'}`}>
-                                <span className="material-symbols-outlined mb-1 text-xl" style={{ fontVariationSettings: isActive('/announcements') ? "'FILL' 1" : "'FILL' 0" }}>campaign</span>
-                                <span className="font-label-sm text-[10px] font-semibold whitespace-nowrap">Announcements</span>
-                            </button>
-                            <button onClick={handleLogout} className="flex flex-col items-center justify-center text-on-surface-variant hover:text-error px-2 py-1 transition-colors cursor-pointer">
-                                <span className="material-symbols-outlined mb-1 text-xl">logout</span>
-                                <span className="font-label-sm text-[10px] font-semibold whitespace-nowrap">Logout</span>
-                            </button>
-                        </>
-                    )}
-
-                    {/* 4. ADMIN VIEW */}
-                    {isAuthenticated && userRole === 'admin' && (
-                        <>
-                            <button onClick={() => navigate('/admin-dashboard')} className={`flex flex-col items-center justify-center cursor-pointer transition-colors ${isActive('/admin-dashboard') ? 'bg-primary-container text-on-primary-container rounded-full px-5 py-1.5' : 'text-on-surface-variant hover:text-primary px-2 py-1'}`}>
-                                <span className="material-symbols-outlined mb-1 text-xl" style={{ fontVariationSettings: isActive('/admin-dashboard') ? "'FILL' 1" : "'FILL' 0" }}>admin_panel_settings</span>
-                                <span className="font-label-sm text-[10px] font-semibold whitespace-nowrap">Admin Dashboard</span>
-                            </button>
-                            <button onClick={() => navigate('/admin-moderation')} className={`flex flex-col items-center justify-center cursor-pointer transition-colors ${isActive('/admin-moderation') ? 'bg-primary-container text-on-primary-container rounded-full px-5 py-1.5' : 'text-on-surface-variant hover:text-primary px-2 py-1'}`}>
-                                <span className="material-symbols-outlined mb-1 text-xl" style={{ fontVariationSettings: isActive('/admin-moderation') ? "'FILL' 1" : "'FILL' 0" }}>gavel</span>
-                                <span className="font-label-sm text-[10px] font-semibold whitespace-nowrap">Moderation</span>
-                            </button>
-                            <button onClick={() => navigate('/announcements')} className={`flex flex-col items-center justify-center cursor-pointer transition-colors ${isActive('/announcements') ? 'bg-primary-container text-on-primary-container rounded-full px-5 py-1.5' : 'text-on-surface-variant hover:text-primary px-2 py-1'}`}>
-                                <span className="material-symbols-outlined mb-1 text-xl" style={{ fontVariationSettings: isActive('/announcements') ? "'FILL' 1" : "'FILL' 0" }}>campaign</span>
-                                <span className="font-label-sm text-[10px] font-semibold whitespace-nowrap">Announcements</span>
-                            </button>
-                            <button onClick={handleLogout} className="flex flex-col items-center justify-center text-on-surface-variant hover:text-error px-2 py-1 transition-colors cursor-pointer">
-                                <span className="material-symbols-outlined mb-1 text-xl">logout</span>
-                                <span className="font-label-sm text-[10px] font-semibold whitespace-nowrap">Logout</span>
-                            </button>
-                        </>
-                    )}
+                    {/* Mobile buttons */}
                 </div>
             </nav>
         </>
