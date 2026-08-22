@@ -27,6 +27,7 @@ async function initializeAIModels() {
       'onnx-community/emotion-english-distilroberta-base-ONNX',
       { 
         quantized: true,
+        model_file_name: 'model_quantized',
         // Extend request timeout for slow networks
         fetch_kwargs: {
           signal: AbortSignal.timeout(120000) // 120 seconds

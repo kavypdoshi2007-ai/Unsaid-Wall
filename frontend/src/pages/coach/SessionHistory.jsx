@@ -209,9 +209,13 @@ export default function SessionHistory() {
             setSelectedPendingSession(session);
             return;
         }
-
         const sessionId = session.id || session._id;
+        if(isCoach){
         navigate('/coach-chat', { state: { sessionId } });
+        }
+        else{
+            navigate('/chat', { state: { sessionId } });
+        }
     };
 
     if (loading) {

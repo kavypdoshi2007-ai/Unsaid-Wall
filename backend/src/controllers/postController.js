@@ -52,28 +52,23 @@ const postController = {
   },
 
 async getAllPosts(req, res, next) {
-  try {
-    const posts = await prisma.post.findMany({
-      orderBy: { created_at: 'desc' },
-      include: {
-        reactions: true,
-        comments: {
-          orderBy: { created_at: 'asc' },
-          include: {
-            user: {
-              select: {
-                coach_profile: { select: { name: true } }
-              }
+    try {
+        const posts = await prisma.post.findMany({
+          where: { is_reviewed: false },
+          orderBy: { created_at: 'desc' },
+            include: {
+                user: {
+                    select: {
+                        id: true,
+                        display_name_pool: true
+                    }
+                }
             }
-          }
-        }
-      }
-    });
-
-    return res.json(posts);
-  } catch (error) {
-    next(error);
-  }
+        });
+        return res.json(posts);
+    } catch (error) {
+        return res.status(500).json({ error: error.message });
+    }
 },
 
 async createPost(req, res, next) {
@@ -404,10 +399,11 @@ async createPost(req, res, next) {
   async updatePostVisibility(req, res, next) {
     try {
       const { postId } = req.params;
-      const { is_hidden } = req.body;
+      const { is_hidden, is_reviewed } = req.body;
 
-      if (typeof is_hidden !== 'boolean') {
-        return res.status(400).json({ error: "is_hidden field is required and must be a boolean." });
+      if(!postId) {
+        return res.status(400).json({ error: "Post ID is required." });
+        console.error("🚨 Post ID missing in request parameters.");
       }
 
       const postExists = await prisma.post.findUnique({ where: { id: postId } });
@@ -415,27 +411,27 @@ async createPost(req, res, next) {
         return res.status(404).json({ error: "Post not found." });
       }
 
-      const updatedPost = await prisma.post.update({
-        where: { id: postId },
-        data: { is_hidden }
-      });
-
-      const io = req.app.get('io');
-      if (io) {
-        io.emit('admin_metrics_update', {
-          action: 'POST_VISIBILITY_CHANGED',
-          post: { id: updatedPost.id, emotion: updatedPost.emotion, is_hidden: updatedPost.is_hidden }
-        });
+      const updateData = {};
+      if (typeof is_hidden === 'boolean') updateData.is_hidden = is_hidden;
+      
+      // If admin clicks Keep, unflag the post so it leaves the queue
+      if (is_reviewed === true) {
+        updateData.is_flagged = false;
       }
 
+      const updatedPost = await prisma.post.update({
+        where: { id: postId },
+        data: updateData
+      });
+
       return res.status(200).json({
-        message: `Post has been successfully ${updatedPost.is_hidden ? 'hidden' : 'unhidden'}.`,
+        message: "Post status updated successfully.",
         post: updatedPost
       });
     } catch (error) {
       next(error);
     }
-  },
+}
 };
 
 module.exports = postController;

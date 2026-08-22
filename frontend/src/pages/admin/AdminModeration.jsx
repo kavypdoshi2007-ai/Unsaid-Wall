@@ -11,8 +11,13 @@ export default function AdminModeration() {
     // Filter states - defaulted to 'crisis' and 'hidden'
     const [flagLevelFilter, setFlagLevelFilter] = useState('crisis');
     const [visibilityFilter, setVisibilityFilter] = useState('hidden');
+    const [toastMessage, setToastMessage] = useState(null);
 
-    // 🌟 Fetch database posts using Option 1 endpoint
+    const showToast = (message) => {
+        setToastMessage(message);
+        setTimeout(() => setToastMessage(null), 3000); // Auto-close after 3 seconds
+    };
+    // Fetch database posts using Option 1 endpoint
     useEffect(() => {
         const fetchModerationQueue = async () => {
             const token = localStorage.getItem('token');
@@ -38,9 +43,41 @@ export default function AdminModeration() {
         fetchModerationQueue();
     }, []);
 
-    // Filter logic based on selected flag_level and visibility
+    // Resolves primary account display name (User.display_name_pool[0])
+    const resolveMainAccountName = (item) => {
+        if (!item) return 'Anonymous User';
+
+        // 1. Check nested User object for display_name_pool (Prisma User relation)
+        if (item.user && Array.isArray(item.user.display_name_pool) && item.user.display_name_pool.length > 0) {
+            return item.user.display_name_pool[0];
+        }
+
+        // 2. Check top-level item if display_name_pool was spread directly
+        if (Array.isArray(item.display_name_pool) && item.display_name_pool.length > 0) {
+            return item.display_name_pool[0];
+        }
+
+        // 3. Fallback to User ID format
+        const userId = item.user_id || item.userId || (item.user && (item.user.id || item.user._id));
+        if (userId) {
+            return `User_${String(userId).slice(-4)}`;
+        }
+
+        return 'Account User';
+    };
+
+    // Resolves the post-specific alias (Post.display_name in Prisma schema)
+    const resolvePostAlias = (item) => {
+        if (!item) return 'Anonymous';
+        return item.display_name || item.alias || item.post_as || 'Anonymous';
+    };
+
+    // Filter logic based on selected flag_level, visibility, and reviewed status
     const filteredPosts = useMemo(() => {
         return flaggedPosts.filter(post => {
+            // Hide reviewed posts from the moderation queue
+            if (post.is_reviewed) return false;
+
             // Flag level filtering
             const matchesFlagLevel = flagLevelFilter === 'all' || 
                 (post.flag_level && String(post.flag_level).toLowerCase() === flagLevelFilter.toLowerCase());
@@ -58,26 +95,7 @@ export default function AdminModeration() {
         });
     }, [flaggedPosts, flagLevelFilter, visibilityFilter]);
 
-    // 🌟 Strictly resolves user.display_name_pool[0] first
-    const resolveClientName = (item) => {
-        if (!item) return 'Anonymous User';
-
-        // 1. Check if user object exists and has display_name_pool with at least 1 item
-        if (item.user && Array.isArray(item.user.display_name_pool) && item.user.display_name_pool.length > 0) {
-            return item.user.display_name_pool[0]; // Strictly grab pool index 0
-        }
-
-        // 2. Fallback to User ID if available
-        const userId = item.user_id || item.userId || (item.user && (item.user.id || item.user._id));
-        if (userId) {
-            return `User_${String(userId).slice(0, 6)}`;
-        }
-
-        // 3. Absolute fallback
-        return 'Account User';
-    };
-
-    // 🌟 Toggle Visibility (Hide / Unhide) via backend endpoint
+    // Toggle Visibility (Hide / Unhide) via backend endpoint
     const handleToggleVisibility = async (postId, currentHiddenStatus) => {
         const token = localStorage.getItem('token');
         const nextHiddenState = !currentHiddenStatus;
@@ -103,6 +121,7 @@ export default function AdminModeration() {
                         return post;
                     })
                 );
+                showToast(`Post visibility updated to ${nextHiddenState ? 'hidden' : 'public'} successfully!`);
             } else {
                 const errData = await res.json();
                 alert(errData.error || "Failed to update post visibility.");
@@ -113,11 +132,58 @@ export default function AdminModeration() {
         }
     };
 
-    // Action Handlers for other interactions
-    const handleAction = (postId, action) => {
-        console.log(`Action [${action}] triggered for post ID: ${postId}`);
-        alert(`Post has been marked as: ${action}`);
-    };
+const handleKeepPost = async (postId) => {
+    const token = localStorage.getItem('token');
+    
+    const targetId = postId;
+
+    if (!targetId) {
+        console.error("Invalid post ID provided:", postOrId);
+        alert("Unable to determine post ID.");
+        return;
+    }
+
+    try {
+        const res = await fetch(API_ENDPOINTS.POSTS.MODERATE(targetId), {
+            method: 'PATCH',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`,
+                'ngrok-skip-browser-warning': 'true'
+            },
+            body: JSON.stringify({ 
+                is_reviewed: true
+            })
+        });
+        console.log(res);
+
+        if (res.ok) {
+            setFlaggedPosts(prev => prev.filter(item => {
+                const itemId = typeof item === 'string' ? item : (item.id || item._id || item.post_id || item.postId);
+                return itemId !== targetId;
+            }));
+            showToast("Post kept successfully!");
+        } else {
+            const errData = await res.json().catch(() => ({}));
+            alert(errData.error || `Failed to update post (Status: ${res.status})`);
+        }
+    } catch (error) {
+        console.error("Error marking post as kept:", error);
+        alert("Network error updating post status.");
+    }
+};
+
+// Update handleAction to pass the full post object instead of just the ID
+const handleAction = (post, action) => {
+    if (action === 'Kept') {
+        handleKeepPost(post);
+        return;
+    }
+
+    const postId = post.id || post._id;
+    console.log(`Action [${action}] triggered for post ID: ${postId}`);
+    alert(`Post has been marked as: ${action}`);
+};
 
     return (
         <div className="bg-background text-on-surface min-h-screen antialiased overflow-x-hidden">
@@ -126,6 +192,13 @@ export default function AdminModeration() {
             <main className="pt-28 px-6 md:px-12 pb-24 max-w-[1440px] mx-auto">
                 <header className="flex flex-col md:flex-row md:items-end justify-between mb-8 gap-4">
                     <div>
+                        {/* Toast Notification Pop-up */}
+                        {toastMessage && (
+                            <div className="fixed bottom-6 right-6 z-50 bg-primary text-on-primary px-5 py-3 rounded-xl shadow-lg border border-outline-variant/30 flex items-center gap-2 animate-bounce">
+                                <span className="material-symbols-outlined text-[20px]">check_circle</span>
+                                <span className="font-bold text-sm">{toastMessage}</span>
+                            </div>
+                        )}
                         <h1 className="font-display-lg text-display-lg text-on-surface mb-2 text-primary">Post Moderation Queue</h1>
                         <p className="font-body-md text-body-md text-on-surface-variant max-w-2xl">
                             Review flagged content to ensure the "Unsaid Wall" remains a safe, garden-like space for healing and quiet strength.
@@ -179,10 +252,10 @@ export default function AdminModeration() {
                             </div>
                         ) : filteredPosts.length > 0 ? (
                             filteredPosts.map(post => {
-                                // 1. Always fetches user.display_name_pool[0]
-                                const mainAccountName = resolveClientName(post);
-                                // 2. Separate post specific alias
-                                const postAlias = post.display_name || 'Anonymous';
+                                // 1. Primary Account Name (User.display_name_pool[0])
+                                const mainAccountName = resolveMainAccountName(post);
+                                // 2. Post-specific Display Alias (Post.display_name)
+                                const postAlias = resolvePostAlias(post);
 
                                 const isHidden = post.is_hidden;
                                 const userId = post.user_id || post.userId || (post.user && (post.user.id || post.user._id));
@@ -191,7 +264,7 @@ export default function AdminModeration() {
                                     <div key={post.id || post._id} className="glass-card rounded-xl p-6 border border-outline-variant/30 shadow-sm transition-all hover:shadow-md">
                                         <div className="flex justify-between items-start mb-4">
                                             <div>
-                                                {/* Primary Account Name (display_name_pool[0]) + Post Name */}
+                                                {/* Primary User Display Name + Post Alias Name */}
                                                 <div className="flex flex-wrap items-center gap-2">
                                                     <h3 
                                                         onClick={() => userId && navigate(`/admin/users/${userId}`)}
