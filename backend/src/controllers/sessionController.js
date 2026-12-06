@@ -2,8 +2,7 @@
 const prisma = require('../config/db');
 
 const sessionController = {
-  // 1. CREATE: User requests a session with a Coach
-  // 1. CREATE: User requests an open support session or direct coach booking
+  
   async createSession(req, res, next) {
     try {
       const { coach_id, context_message , scheduled_at, duration_minutes} = req.body;
@@ -80,12 +79,15 @@ const sessionController = {
 
     // Resolve who this coach profile belongs to
     const coachProfile = await prisma.coach.findFirst({
-      where: { user_id: authenticatedUserId }
+      where: { user_id: authenticatedUserId },
+      include: { user: { select: { display_name_pool: true } } }
     });
 
     if (!coachProfile) {
       return res.status(404).json({ error: "Coach profile context missing." });
     }
+
+    const coachDisplayName = coachProfile.name || coachProfile.user?.display_name_pool?.[0] || 'A Support Specialist';
 
     // Fetch the target session from database
     const session = await prisma.session.findUnique({ where: { id } });
@@ -148,7 +150,7 @@ const sessionController = {
         io.to(session.user_id).emit('notification', {
       id: Date.now(),
       title: 'Session Scheduled',
-      message: `Your session with ${coachProfile.display_name_pool?.[0] || 'a coach'} is scheduled.`,
+      message: `Your session with ${coachDisplayName} is scheduled.`,
       createdAt: new Date(),
       link: '/sessions'
     });
@@ -156,7 +158,7 @@ const sessionController = {
     io.emit(`session_scheduled_${session.user_id}`, {
       sessionId: id,
       scheduled_at: scheduledDate,
-      coachName: coachProfile.display_name_pool?.[0] || 'A Support Specialist'
+      coachName: coachDisplayName
     });
       }
     }
@@ -182,46 +184,41 @@ const sessionController = {
           io.to(session.user_id).emit('notification', {
       id: Date.now(),
       title: 'Session Accepted',
-      message: `Your session with ${coachProfile.display_name_pool?.[0] || 'a coach'} is active!`,
+      message: `Your session with ${coachDisplayName} is active!`,
       createdAt: new Date(),
-      link: `/sessions/${id}`
+      link: `/chat`
     });
     io.emit(`session_accepted_${session.user_id}`, { 
       sessionId: id,
-      coachName: coachProfile.display_name_pool?.[0] || 'A Support Specialist'
+      coachName: coachDisplayName
     });
       }
     } 
     
     else if (status === 'completed' || status === 'declined') {
+      updateData.ended_at = new Date();
+
       if (status === 'completed') {
-            const io = req.app.get('io');
-            if (io) {
-                io.to(id).emit('session_ended', { sessionId: id });
-            }
+        const io = req.app.get('io');
+        if (io) {
+          io.to(id).emit('session_ended', { sessionId: id });
         }
-      
-      // Release the coach profile resource state back to available
-      await prisma.coach.update({
-    where: {
-        id: coachProfile.id
-    },
-    data: {
-        availability: "available",
-        sessions_count: { increment: 1 },
-        
-        // ⚡ Nested relational mutation block
-        coach_sessions: {
-                  update: {
-                      where: { id: id }, // Target the current session id
-                      data: {
-                          status: "completed",
-                          ended_at: new Date()
-                      }
-                  }
-              }
+
+        // Release the coach profile back to available and increment completed count
+        await prisma.coach.update({
+          where: { id: coachProfile.id },
+          data: {
+            availability: "available",
+            sessions_count: { increment: 1 }
           }
-      });
+        });
+      } else if (session.coach_id === coachProfile.id) {
+        // Release the coach only if this declined session belonged to them; never increment sessions_count
+        await prisma.coach.update({
+          where: { id: coachProfile.id },
+          data: { availability: "available" }
+        });
+      }
     }
 
     // Commit changes to database

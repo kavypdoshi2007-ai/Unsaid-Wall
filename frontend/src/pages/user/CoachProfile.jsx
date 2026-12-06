@@ -73,8 +73,8 @@ export default function CoachProfile() {
                     'ngrok-skip-browser-warning': 'true'
                 },
                 body: JSON.stringify({
-                    coachId: selectedCoach.id,
-                    preferredDate: selectedDate,
+                    coach_id: selectedCoach.id,
+                    ...(selectedDate ? { scheduled_at: new Date(selectedDate).toISOString() } : {}),
                     context_message: requestContext
                 })
             });

@@ -49,7 +49,7 @@ const coachController = {
           
           user: { 
             select: { 
-              phone_number: true, 
+              display_name_pool: true,
               is_banned: true    
             } 
           }
@@ -82,7 +82,7 @@ const coachController = {
           // title: true,
           user: { 
             select: { 
-              phone_number: true, 
+              display_name_pool: true,
               is_banned: true    
             } 
           }
@@ -99,7 +99,7 @@ const coachController = {
     }
   },
 
-  async getMyProfile(req, res) {
+  async getMyProfile(req, res, next) {
     try {
       const user_id = req.userData.id; // Sourced securely via your authorization token decoded payload
       const coachProfile = await prisma.coach.findFirst({
@@ -119,6 +119,10 @@ const coachController = {
   try {
     const authenticatedUserId = req.userData.id;
     const { availability } = req.body;
+
+    if (!['available', 'busy', 'away'].includes(availability)) {
+      return res.status(400).json({ error: "Invalid availability status. Must be 'available', 'busy', or 'away'." });
+    }
 
     const updatedCoach = await prisma.coach.update({
       where: { user_id: authenticatedUserId },

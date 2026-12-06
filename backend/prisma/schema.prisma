@@ -47,6 +47,7 @@ model Post {
   is_flagged    Boolean         @default(false)
   flag_level    FlagLevel       @default(safe)
   is_hidden     Boolean         @default(false)
+  is_reviewed   Boolean         @default(false)
   created_at    DateTime        @default(now())
   comments      Comment[]
   journal_entry EmotionJournal?

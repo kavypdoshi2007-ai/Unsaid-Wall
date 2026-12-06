@@ -358,7 +358,7 @@ export default function CoachChat() {
         try {
             const token = localStorage.getItem('token');
             const res = await fetch(API_ENDPOINTS.SESSIONS.UPDATE_STATUS(sessionId), {
-                method: 'PUT',
+                method: 'PATCH',
                 headers: {
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${token}`,
@@ -376,8 +376,14 @@ export default function CoachChat() {
     };
 
     const getResolvedUserName = () => {
-        if (!sessionMeta) return "User #8291";
-        return sessionMeta.clientName || sessionMeta.userName || sessionMeta.username || `User #${String(sessionId).slice(-4)}`;
+        if (!sessionMeta) return "Client";
+        return (
+            sessionMeta.user?.display_name_pool?.[0] ||
+            sessionMeta.clientName ||
+            sessionMeta.userName ||
+            sessionMeta.username ||
+            `User #${String(sessionId).slice(-4)}`
+        );
     };
 
     if (loading) {
@@ -394,7 +400,7 @@ export default function CoachChat() {
 
             <main className="flex-1 pt-16 overflow-hidden relative flex flex-col lg:flex-row w-full max-w-[1600px] mx-auto">
                 {/* Left Panel: User History */}
-                <section className="hidden xl:flex border-r border-outline-variant/20 flex-col h-full bg-surface-container-low/50 overflow-y-auto w-64 shrink-0">
+                <section className="hidden lg:flex border-r border-outline-variant/20 flex-col h-full bg-surface-container-low/50 overflow-y-auto w-72 shrink-0">
                     <div className="p-6">
                         <h2 className="font-headline-md text-headline-md text-secondary mb-1">{getResolvedUserName()}</h2>
                         <span className="inline-block px-3 py-1 bg-tertiary-container text-on-tertiary-container rounded-full text-[12px] font-bold uppercase tracking-wider mb-6">
@@ -439,12 +445,14 @@ export default function CoachChat() {
                                 </div>
                             </div>
                             <div>
-                                <h3 className="font-bold text-on-surface text-sm uppercase tracking-widest mb-4">Past Session Highlights</h3>
-                                <div className="p-4 glass-card rounded-2xl space-y-4 border-l-4 border-primary">
-                                    <p className="text-sm italic text-on-surface-variant leading-relaxed">"User mentioned feeling overwhelmed by workplace transitions. Responded well to deep breathing exercises in session #4."</p>
+                                <h3 className="font-bold text-on-surface text-sm uppercase tracking-widest mb-4">Session Context</h3>
+                                <div className="p-4 glass-card rounded-2xl space-y-3 border-l-4 border-primary">
+                                    <p className="text-sm italic text-on-surface-variant leading-relaxed">
+                                        {sessionMeta?.context_message ? `"${sessionMeta.context_message}"` : "No context message was provided for this session."}
+                                    </p>
                                     <div className="flex items-center gap-2">
-                                        <span className="material-symbols-outlined text-sm text-primary">bookmark</span>
-                                        <span className="text-xs font-semibold text-primary">Key Growth Metric: Emotional Literacy</span>
+                                        <span className="material-symbols-outlined text-sm text-primary">schedule</span>
+                                        <span className="text-xs font-semibold text-primary">Duration: {sessionMeta?.duration_minutes || 30} mins</span>
                                     </div>
                                 </div>
                             </div>
@@ -469,11 +477,18 @@ export default function CoachChat() {
                             </span>
                         </div>
                         <div className="flex items-center gap-2 md:gap-4">
-                            <button className="px-3 md:px-4 py-2 rounded-full text-error font-semibold hover:bg-error/10 transition-colors text-xs md:text-sm flex items-center gap-1 md:gap-2 cursor-pointer">
-                                <span className="material-symbols-outlined text-[18px]">emergency_home</span>
-                                <span className="hidden sm:inline">Escalate to Admin</span>
+                            <button
+                                onClick={() => navigate('/coach-dashboard')}
+                                className="px-3 md:px-4 py-2 rounded-full text-on-surface-variant font-semibold hover:bg-surface-variant/50 transition-colors text-xs md:text-sm flex items-center gap-1 md:gap-2 cursor-pointer"
+                            >
+                                <span className="material-symbols-outlined text-[18px]">dashboard</span>
+                                <span className="hidden sm:inline">Dashboard</span>
                             </button>
-                            <button onClick={handleEndSession} className="px-3 md:px-4 py-2 rounded-full bg-error text-on-error font-semibold hover:opacity-90 transition-opacity text-xs md:text-sm flex items-center gap-1 md:gap-2 cursor-pointer">
+                            <button
+                                onClick={handleEndSession}
+                                disabled={!sessionId}
+                                className="px-3 md:px-4 py-2 rounded-full bg-error text-on-error font-semibold hover:opacity-90 transition-opacity text-xs md:text-sm flex items-center gap-1 md:gap-2 cursor-pointer disabled:opacity-40"
+                            >
                                 <span className="material-symbols-outlined text-[18px]">stop_circle</span>
                                 <span className="hidden sm:inline">End Session</span>
                             </button>
@@ -544,13 +559,7 @@ export default function CoachChat() {
                                 placeholder={sessionId ? `Message ${getResolvedUserName()}...` : "Select an active session from the dashboard to chat..."}
                                 rows="1"
                             ></textarea>
-                            <div className="absolute right-4 flex items-center gap-1 md:gap-2">
-                                <button className="p-2 text-on-surface-variant hover:text-primary transition-colors cursor-pointer">
-                                    <span className="material-symbols-outlined">sentiment_satisfied</span>
-                                </button>
-                                <button className="hidden sm:inline-flex p-2 text-on-surface-variant hover:text-primary transition-colors cursor-pointer">
-                                    <span className="material-symbols-outlined">attach_file</span>
-                                </button>
+                            <div className="absolute right-4 flex items-center gap-2">
                                 <button
                                     onClick={handleSend}
                                     disabled={!sessionId}
@@ -567,7 +576,7 @@ export default function CoachChat() {
                 </section>
 
                 {/* Right Panel: Resource & Notes */}
-                <section className="hidden xl:flex border-l border-outline-variant/20 flex-col h-full bg-surface-container-low/50 overflow-y-auto w-64 shrink-0">
+                <section className="hidden lg:flex border-l border-outline-variant/20 flex-col h-full bg-surface-container-low/50 overflow-y-auto w-72 shrink-0">
                     <div className="p-6 h-full flex flex-col">
                         <div className="mb-8">
                             <h3 className="font-bold text-on-surface text-sm uppercase tracking-widest mb-4 flex items-center gap-2">

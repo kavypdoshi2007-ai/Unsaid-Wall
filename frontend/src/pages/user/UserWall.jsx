@@ -184,13 +184,17 @@ export default function UserWall() {
                 return;
             }
 
-            if (!response.ok) throw new Error("Failed to post.");
+            if (!response.ok) {
+                const errData = await response.json().catch(() => ({}));
+                throw new Error(errData.error || "Failed to post expression.");
+            }
 
             setPostText('');
             setIsComposerOpen(false);
             fetchFeed();
         } catch (error) {
             console.error("Error submitting expression:", error);
+            setError(error.message || "Could not submit your expression. Please try again.");
         }
     };
 
@@ -255,11 +259,12 @@ export default function UserWall() {
         if (!text) return;
 
         try {
-            const response = await fetch(API_ENDPOINTS.POSTS.ADD_COMMENT, {
+            const response = await fetch(API_ENDPOINTS.POSTS.ADD_COMMENT(postId), {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
+                    'Authorization': `Bearer ${token}`,
+                    'ngrok-skip-browser-warning': 'true'
                 },
                 body: JSON.stringify({ content: text })
             });
@@ -345,13 +350,13 @@ export default function UserWall() {
                         <div className="p-6 bg-emerald-500/15 backdrop-blur-md text-emerald-950 rounded-3xl border border-emerald-500/30 text-center shadow-md animate-in fade-in">
                             <p className="font-extrabold text-sm text-emerald-900">Connection Established!</p>
                             <p className="text-xs text-emerald-800 mt-1">A specialist has accepted your guidance session.</p>
-                            <a
-                                href={`/User_Chat.html?session_id=${activeSessionId}`}
-                                className="mt-4 inline-flex items-center gap-2 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs px-6 py-3 rounded-full transition-all shadow-md active:scale-95"
+                            <button
+                                onClick={() => navigate('/chat', { state: { sessionId: activeSessionId } })}
+                                className="mt-4 inline-flex items-center gap-2 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs px-6 py-3 rounded-full transition-all shadow-md active:scale-95 cursor-pointer"
                             >
                                 <span>Join Session Now</span>
                                 <span className="material-symbols-outlined text-sm">arrow_forward</span>
-                            </a>
+                            </button>
                         </div>
                     )}
                 </section>

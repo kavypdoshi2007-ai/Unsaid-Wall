@@ -6,8 +6,20 @@ import Navbar from '../../components/Navbar';
 export default function PrivateJournal() {
     const navigate = useNavigate();
     const [entryText, setEntryText] = useState('');
-    const [selectedEmotion, setSelectedEmotion] = useState('calm');
+    const [selectedEmotion, setSelectedEmotion] = useState('HOPEFUL');
+    const [selectedIntensity, setSelectedIntensity] = useState('med');
     const [isSubmitting, setIsSubmitting] = useState(false);
+
+    const emotionOptions = [
+        { value: 'HOPEFUL', label: 'Hopeful' },
+        { value: 'ANXIOUS', label: 'Anxious' },
+        { value: 'SAD', label: 'Sad' },
+        { value: 'OVERWHELMED', label: 'Overwhelmed' },
+        { value: 'LONELY', label: 'Lonely' },
+        { value: 'ANGRY', label: 'Angry' },
+        { value: 'NUMB', label: 'Numb' },
+        { value: 'CONFUSED', label: 'Confused' }
+    ];
 
     const TOKEN_KEY = 'token';
 
@@ -59,7 +71,7 @@ export default function PrivateJournal() {
                 headers: headers,
                 body: JSON.stringify({
                     emotion: selectedEmotion,
-                    intensity: 'med',
+                    intensity: selectedIntensity,
                     note: entryText.trim()
                 })
             });
@@ -90,19 +102,41 @@ export default function PrivateJournal() {
                     </div>
 
                     {/* Emotion Picker Selection Layout */}
-                    <div className="space-y-2">
-                        <label className="text-xs font-bold uppercase tracking-wider text-outline">What is your baseline emotional posture?</label>
-                        <div className="flex flex-wrap gap-2">
-                            {['sad', 'calm', 'anxious', 'joy', 'hopeful'].map((emo) => (
-                                <button
-                                    key={emo}
-                                    type="button"
-                                    onClick={() => setSelectedEmotion(emo)}
-                                    className={`px-4 py-2 text-xs font-bold rounded-full capitalize border transition-all cursor-pointer ${selectedEmotion === emo ? 'bg-primary text-white border-primary' : 'bg-white text-on-surface-variant border-outline-variant/30 hover:bg-surface-variant'}`}
-                                >
-                                    {emo}
-                                </button>
-                            ))}
+                    <div className="space-y-4">
+                        <div className="space-y-2">
+                            <label className="text-xs font-bold uppercase tracking-wider text-outline">How are you feeling right now?</label>
+                            <div className="flex flex-wrap gap-2">
+                                {emotionOptions.map((emo) => (
+                                    <button
+                                        key={emo.value}
+                                        type="button"
+                                        onClick={() => setSelectedEmotion(emo.value)}
+                                        className={`px-4 py-2 text-xs font-bold rounded-full border transition-all cursor-pointer ${selectedEmotion === emo.value ? 'bg-primary text-on-primary border-primary shadow-sm' : 'bg-white text-on-surface-variant border-outline-variant/30 hover:bg-surface-variant'}`}
+                                    >
+                                        {emo.label}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
+                        <div className="space-y-2">
+                            <label className="text-xs font-bold uppercase tracking-wider text-outline">Intensity</label>
+                            <div className="flex gap-2">
+                                {[
+                                    { value: 'low', label: 'Gentle' },
+                                    { value: 'med', label: 'Moderate' },
+                                    { value: 'high', label: 'Intense' }
+                                ].map((lvl) => (
+                                    <button
+                                        key={lvl.value}
+                                        type="button"
+                                        onClick={() => setSelectedIntensity(lvl.value)}
+                                        className={`px-4 py-1.5 text-xs font-bold rounded-full border transition-all cursor-pointer ${selectedIntensity === lvl.value ? 'bg-secondary text-on-secondary border-secondary' : 'bg-white text-on-surface-variant border-outline-variant/30 hover:bg-surface-variant'}`}
+                                    >
+                                        {lvl.label}
+                                    </button>
+                                ))}
+                            </div>
                         </div>
                     </div>
 

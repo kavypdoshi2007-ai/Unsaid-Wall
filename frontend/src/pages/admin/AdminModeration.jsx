@@ -12,6 +12,14 @@ export default function AdminModeration() {
     const [flagLevelFilter, setFlagLevelFilter] = useState('crisis');
     const [visibilityFilter, setVisibilityFilter] = useState('hidden');
     const [toastMessage, setToastMessage] = useState(null);
+    const [actionLog, setActionLog] = useState([]);
+
+    const recordLog = (label, tone = 'primary') => {
+        setActionLog(prev => [
+            { id: Date.now(), label, tone, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) },
+            ...prev
+        ]);
+    };
 
     const showToast = (message) => {
         setToastMessage(message);
@@ -121,6 +129,7 @@ export default function AdminModeration() {
                         return post;
                     })
                 );
+                recordLog(`${nextHiddenState ? 'Hid' : 'Unhid'} post #${String(postId).slice(-6)}`, nextHiddenState ? 'error' : 'tertiary');
                 showToast(`Post visibility updated to ${nextHiddenState ? 'hidden' : 'public'} successfully!`);
             } else {
                 const errData = await res.json();
@@ -134,17 +143,14 @@ export default function AdminModeration() {
 
 const handleKeepPost = async (postId) => {
     const token = localStorage.getItem('token');
-    
-    const targetId = postId;
 
-    if (!targetId) {
-        console.error("Invalid post ID provided:", postOrId);
+    if (!postId) {
         alert("Unable to determine post ID.");
         return;
     }
 
     try {
-        const res = await fetch(API_ENDPOINTS.POSTS.MODERATE(targetId), {
+        const res = await fetch(API_ENDPOINTS.POSTS.MODERATE(postId), {
             method: 'PATCH',
             headers: {
                 'Content-Type': 'application/json',
@@ -155,14 +161,11 @@ const handleKeepPost = async (postId) => {
                 is_reviewed: true
             })
         });
-        console.log(res);
 
         if (res.ok) {
-            setFlaggedPosts(prev => prev.filter(item => {
-                const itemId = typeof item === 'string' ? item : (item.id || item._id || item.post_id || item.postId);
-                return itemId !== targetId;
-            }));
-            showToast("Post kept successfully!");
+            setFlaggedPosts(prev => prev.filter(item => (item.id || item._id) !== postId));
+            recordLog(`Reviewed & kept post #${String(postId).slice(-6)}`, 'primary');
+            showToast("Post marked as reviewed and kept!");
         } else {
             const errData = await res.json().catch(() => ({}));
             alert(errData.error || `Failed to update post (Status: ${res.status})`);
@@ -173,16 +176,48 @@ const handleKeepPost = async (postId) => {
     }
 };
 
-// Update handleAction to pass the full post object instead of just the ID
-const handleAction = (post, action) => {
-    if (action === 'Kept') {
-        handleKeepPost(post);
+const handleBanUser = async (userId, postId) => {
+    if (!userId) {
+        alert("User ID unavailable for this post.");
         return;
     }
+    if (!window.confirm("Are you sure you want to ban this user?")) return;
 
-    const postId = post.id || post._id;
-    console.log(`Action [${action}] triggered for post ID: ${postId}`);
-    alert(`Post has been marked as: ${action}`);
+    const token = localStorage.getItem('token');
+    try {
+        const res = await fetch(API_ENDPOINTS.USERS.BAN(userId), {
+            method: 'PATCH',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`,
+                'ngrok-skip-browser-warning': 'true'
+            },
+            body: JSON.stringify({ is_banned: true })
+        });
+
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) {
+            recordLog(`Banned user #${String(userId).slice(-6)} (post #${String(postId).slice(-6)})`, 'error');
+            showToast(data.message || "User has been banned.");
+        } else {
+            alert(data.error || "Failed to ban user.");
+        }
+    } catch (error) {
+        console.error("Error banning user:", error);
+        alert("Network error banning user.");
+    }
+};
+
+const handleAction = (post, action) => {
+    const postId = typeof post === 'string' ? post : (post.id || post._id);
+    if (action === 'Kept') {
+        handleKeepPost(postId);
+        return;
+    }
+    if (action === 'Banned') {
+        const userId = post?.user_id || post?.userId || post?.user?.id;
+        handleBanUser(userId, postId);
+    }
 };
 
     return (
@@ -327,25 +362,21 @@ const handleAction = (post, action) => {
                                             )}
 
                                             <button
-                                                onClick={() => handleAction(post.id || post._id, 'Kept')}
+                                                onClick={() => handleAction(post, 'Kept')}
                                                 className="px-6 py-2 rounded-full bg-primary text-on-primary text-sm font-bold hover:bg-primary-dim transition-all cursor-pointer flex items-center gap-1"
                                             >
                                                 <span className="material-symbols-outlined text-[18px]">check_circle</span> Keep
                                             </button>
+                                            {userId && (
+                                                <button
+                                                    onClick={() => navigate(`/admin/users/${userId}`)}
+                                                    className="px-6 py-2 rounded-full border border-secondary text-secondary text-sm font-bold hover:bg-secondary hover:text-white transition-all cursor-pointer flex items-center gap-1"
+                                                >
+                                                    <span className="material-symbols-outlined text-[18px]">person</span> View User
+                                                </button>
+                                            )}
                                             <button
-                                                onClick={() => handleAction(post.id || post._id, 'Support Sent')}
-                                                className="px-6 py-2 rounded-full border border-secondary text-secondary text-sm font-bold hover:bg-secondary hover:text-white transition-all cursor-pointer flex items-center gap-1"
-                                            >
-                                                <span className="material-symbols-outlined text-[18px]">medical_services</span> Send Support
-                                            </button>
-                                            <button
-                                                onClick={() => handleAction(post.id || post._id, 'Assigned')}
-                                                className="px-6 py-2 rounded-full border border-outline text-on-surface-variant text-sm font-bold hover:bg-surface-variant transition-all cursor-pointer flex items-center gap-1"
-                                            >
-                                                <span className="material-symbols-outlined text-[18px]">support_agent</span> Assign
-                                            </button>
-                                            <button
-                                                onClick={() => handleAction(post.id || post._id, 'Banned')}
+                                                onClick={() => handleAction(post, 'Banned')}
                                                 className="px-6 py-2 rounded-full border border-error text-error text-sm font-bold hover:bg-error hover:text-white transition-colors cursor-pointer flex items-center gap-1"
                                                 title="Ban User"
                                             >
@@ -371,83 +402,46 @@ const handleAction = (post, action) => {
                         <div className="glass-card rounded-xl p-6 border border-outline-variant/30 shadow-sm">
                             <h2 className="font-headline-md text-headline-md text-secondary mb-4 flex items-center gap-2">
                                 <span className="material-symbols-outlined">health_and_safety</span>
-                                Queue Health
+                                Queue Summary
                             </h2>
-                            <div className="space-y-6">
-                                <div>
-                                    <div className="flex justify-between items-end mb-2">
-                                        <span className="text-xs font-label-sm uppercase tracking-widest text-on-surface-variant">Avg Response Time</span>
-                                        <span className="text-xl font-bold text-primary">14m 20s</span>
-                                    </div>
-                                    <div className="w-full bg-surface-container rounded-full h-2 overflow-hidden">
-                                        <div className="bg-primary h-full rounded-full" style={{ width: '78%' }}></div>
-                                    </div>
-                                    <p className="text-[10px] text-on-surface-variant mt-1">Faster than 92% of platforms (Target: &lt;15m)</p>
+                            <div className="grid grid-cols-2 gap-4">
+                                <div className="p-4 rounded-xl bg-surface-container-low text-center">
+                                    <div className="text-2xl font-bold text-on-surface">{flaggedPosts.filter(p => !p.is_reviewed).length}</div>
+                                    <div className="text-[10px] uppercase font-bold text-on-surface-variant">Pending Review</div>
                                 </div>
-                                <div>
-                                    <div className="flex justify-between items-end mb-2">
-                                        <span className="text-xs font-label-sm uppercase tracking-widest text-on-surface-variant">Safety Score</span>
-                                        <span className="text-xl font-bold text-secondary">98.4%</span>
-                                    </div>
-                                    <div className="w-full bg-surface-container rounded-full h-2 overflow-hidden">
-                                        <div className="bg-secondary h-full rounded-full" style={{ width: '98.4%' }}></div>
-                                    </div>
-                                    <p className="text-[10px] text-on-surface-variant mt-1">Quiet Strength Index is Optimal</p>
+                                <div className="p-4 rounded-xl bg-error/10 text-center">
+                                    <div className="text-2xl font-bold text-error">{flaggedPosts.filter(p => !p.is_reviewed && p.flag_level === 'crisis').length}</div>
+                                    <div className="text-[10px] uppercase font-bold text-error">Crisis Level</div>
                                 </div>
-                                <div className="grid grid-cols-2 gap-4 pt-4 border-t border-outline-variant/10">
-                                    <div className="text-center">
-                                        <div className="text-2xl font-bold text-on-surface">1,240</div>
-                                        <div className="text-[10px] uppercase font-bold text-on-surface-variant">Today Total</div>
-                                    </div>
-                                    <div className="text-center">
-                                        <div className="text-2xl font-bold text-error">{flaggedPosts.length}</div>
-                                        <div className="text-[10px] uppercase font-bold text-on-surface-variant">Unresolved</div>
-                                    </div>
+                                <div className="p-4 rounded-xl bg-surface-container-low text-center">
+                                    <div className="text-2xl font-bold text-secondary">{flaggedPosts.filter(p => !p.is_reviewed && p.is_hidden).length}</div>
+                                    <div className="text-[10px] uppercase font-bold text-on-surface-variant">Currently Hidden</div>
+                                </div>
+                                <div className="p-4 rounded-xl bg-surface-container-low text-center">
+                                    <div className="text-2xl font-bold text-primary">{filteredPosts.length}</div>
+                                    <div className="text-[10px] uppercase font-bold text-on-surface-variant">Matching Filter</div>
                                 </div>
                             </div>
                         </div>
 
-                        {/* Action Log */}
+                        {/* Session Action Log */}
                         <div className="glass-card rounded-xl p-6 border border-outline-variant/30 shadow-sm">
                             <h2 className="font-headline-md text-headline-md text-secondary mb-4 flex items-center gap-2">
                                 <span className="material-symbols-outlined">history</span>
-                                Action Log
+                                Session Action Log
                             </h2>
-                            <div className="space-y-4 max-h-[400px] overflow-y-auto pr-2 custom-scrollbar">
-                                <div className="flex gap-3 text-sm border-l-2 border-primary pl-3 py-1">
-                                    <div className="flex-1">
-                                        <p className="text-on-surface"><span className="font-bold">Moderator Sarah</span> kept Post #7821</p>
-                                        <span className="text-[10px] text-on-surface-variant">2 mins ago • Reason: Expression of grief</span>
+                            <div className="space-y-3 max-h-[300px] overflow-y-auto pr-2">
+                                {actionLog.length === 0 ? (
+                                    <p className="text-xs text-on-surface-variant italic">No moderation actions taken in this session yet.</p>
+                                ) : actionLog.map(item => (
+                                    <div key={item.id} className={`flex gap-3 text-sm border-l-2 pl-3 py-1 ${item.tone === 'error' ? 'border-error' : item.tone === 'tertiary' ? 'border-tertiary' : 'border-primary'}`}>
+                                        <div className="flex-1">
+                                            <p className="text-on-surface font-medium">{item.label}</p>
+                                            <span className="text-[10px] text-on-surface-variant">{item.time}</span>
+                                        </div>
                                     </div>
-                                </div>
-                                <div className="flex gap-3 text-sm border-l-2 border-error pl-3 py-1">
-                                    <div className="flex-1">
-                                        <p className="text-on-surface"><span className="font-bold">Moderator John</span> hid Post #9921</p>
-                                        <span className="text-[10px] text-on-surface-variant">14 mins ago • Reason: Triggering Content</span>
-                                    </div>
-                                </div>
-                                <div className="flex gap-3 text-sm border-l-2 border-tertiary pl-3 py-1">
-                                    <div className="flex-1">
-                                        <p className="text-on-surface"><span className="font-bold">System</span> flagged Post #0012</p>
-                                        <span className="text-[10px] text-on-surface-variant">22 mins ago • Auto-Detection: Spam</span>
-                                    </div>
-                                </div>
-                                <div className="flex gap-3 text-sm border-l-2 border-secondary pl-3 py-1">
-                                    <div className="flex-1">
-                                        <p className="text-on-surface"><span className="font-bold">Moderator Sarah</span> assigned Post #9104</p>
-                                        <span className="text-[10px] text-on-surface-variant">25 mins ago • To: Crisis Coach #4</span>
-                                    </div>
-                                </div>
-                                <div className="flex gap-3 text-sm border-l-2 border-outline-variant pl-3 py-1">
-                                    <div className="flex-1">
-                                        <p className="text-on-surface"><span className="font-bold">Moderator John</span> updated settings</p>
-                                        <span className="text-[10px] text-on-surface-variant">1 hour ago • Auto-filter sensitivity +5%</span>
-                                    </div>
-                                </div>
+                                ))}
                             </div>
-                            <button className="w-full mt-6 text-primary text-sm font-bold flex items-center justify-center gap-1 hover:underline cursor-pointer">
-                                View Full History <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
-                            </button>
                         </div>
 
                         {/* Visual Atmosphere */}

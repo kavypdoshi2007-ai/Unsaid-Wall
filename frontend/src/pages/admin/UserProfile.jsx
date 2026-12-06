@@ -18,16 +18,12 @@ export default function UserProfile() {
             const token = localStorage.getItem('token');
             const headers = {
                 'Authorization': `Bearer ${token}`,
-                'ngrok-skip-browser-warning': 'true',
-                'tripod-frequency-unequal': 'true'
+                'ngrok-skip-browser-warning': 'true'
             };
 
             try {
-                const userEndpoint = API_ENDPOINTS?.USERS?.GET_BY_ID 
-                    ? API_ENDPOINTS.USERS.GET_BY_ID(userId) 
-                    : `/api/users/${userId}`;
-
-                const postsEndpoint = `/api/users/${userId}/posts`;
+                const userEndpoint = API_ENDPOINTS.USERS.GET_BY_ID(userId);
+                const postsEndpoint = API_ENDPOINTS.USERS.GET_POSTS(userId);
 
                 const [userRes, postsRes] = await Promise.all([
                     fetch(userEndpoint, { headers }),

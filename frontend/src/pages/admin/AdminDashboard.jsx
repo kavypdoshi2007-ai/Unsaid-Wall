@@ -16,8 +16,8 @@ export default function AdminDashboard() {
 
     // --- Backend Fetched Metrics & Profile States ---
     const [adminAvatar, setAdminAvatar] = useState("https://lh3.googleusercontent.com/aida-public/AB6AXuDl3F6qPzoXfe2w4-D88uz6J_tSlsVuNX1v0jO-qfMXmwDehoaBPqp-Phf7SGqAgWAikmJGqUHxms1qKw5FhP0sPrBfotqlVJVsXchKrKsFdZkyMT5Tkk49bPGXivCA32aLc3qwPo-JtqqiUbhb-pb9KZmCXez9lLLMtnQlnYLtAe0j5fJlibEjK-26qNLvlrf98pN3LogJy7OwqgKrJ7lvBwdu_9Ttn916l1ajAM3lWxBjok5zj0I_ZBuVETFyP4Zmp-QWFb7iXRnw");
-    const [activeSessionsCount, setActiveSessionsCount] = useState(1482); 
-    const [postsTodayCount, setPostsTodayCount] = useState(1482);  
+    const [activeSessionsCount, setActiveSessionsCount] = useState(0); 
+    const [postsTodayCount, setPostsTodayCount] = useState(0);  
     
     const [emotionDistribution, setEmotionDistribution] = useState({
         HOPEFUL: 0,
@@ -30,54 +30,11 @@ export default function AdminDashboard() {
         CONFUSED: 0
     });
 
-    // --- Dynamic Coaches List State (Pre-filled with database models) ---
-    const [coaches, setCoaches] = useState([
-        {
-            id: "1",
-            name: "Dr. Elena Rostova",
-            specialty: "Trauma Specialist",
-            experience: 12,
-            profile_image: "https://lh3.googleusercontent.com/aida-public/AB6AXuAOBCZviZZXD6L0U6x3jk4JCq_auon3aaa5C1OVjR4okk254UMheb-B3VQ24UDh5lHv5p7CMgTCTQyMOBXHCU8teNSSVXz-dfq1OXOnN-R5OEx6GfJ2uAyvMK__9DU5_NxrIF84cfMT1DDZNWoRqfAOXHviT7Z8cl4CfnH2UxOeyZREfvbsLMNGz5JAz1sRNMdJeNy8mlna4J3O8b56rRtTZbjlZDJNkvuL60chqHlxMyvuVZQ_u_Eo-6UwaEL4zY-BLrBfu5xAG4ZC",
-            status: "active"
-        },
-        {
-            id: "2",
-            name: "Marcus Thorne",
-            specialty: "Cognitive Behavioral",
-            experience: 8,
-            profile_image: "https://lh3.googleusercontent.com/aida-public/AB6AXuAG8rDiGhvKTIX1Iu9YTDMK4aKEKyIp26aj3UJeUMAw0nKJAPl1E6o_Ig9Vvb-K1w6yNSc4f1FqyRSiYhWh0UdKzDOA7xw729TBJ8aidbBCyhlGiV65tKDBJ7AIXi6-0HZlAR8Hmt4bXnHHgiAqojRPFs_4hJKHY1Bm6PvicjDSNJDwgOy_Z2Ipy27kqgA_APnyP5-mkWjDyU4bKsOVRdO1TkSp3NzXm08pGyRkxDrnHT8gR7_wty6Y4KIiwj0V9uJ4B5EbgxdxPesy",
-            status: "busy"
-        },
-        {
-            id: "3",
-            name: "Sarah Jenkins",
-            specialty: "Mindfulness Coach",
-            experience: 5,
-            profile_image: "https://lh3.googleusercontent.com/aida-public/AB6AXuCbQZLYvPokMQNvWjwy6r53j-cy0WjS6ubQUDjOwgIE2CpX2vTcEdNm2qcHQS-Y51zuQxEshzWXGJLl8hu8tAz_npoIv163eTHJkFo5kiq6qj-TokgqXf_ILdQti567t_iaZNHnoJKPmkLEpNdkUN-D8K5xwir_-0T6Fx5EJCDCx2FKKbNMkPcl_bdG3wlB1XaIhf8mGiQagtCZqzUgD27wYl1HVlWJ9X6HTH9ecYozJMfaBAyDXxzWPVI-ahaRM4hCD7r0xfxsVGEq",
-            status: "away"
-        }
-    ]);
+    // --- Dynamic Coaches List State ---
+    const [coaches, setCoaches] = useState([]);
 
-    // --- Dynamic Crisis Alerts State (Pre-filled matching your Post Prisma model fields) ---
-    const [crisisAlerts, setCrisisAlerts] = useState([
-        {
-            id: 'static-1',
-            title: 'User_8291 (The Wall)',
-            flagLabel: 'Flag: Self-Harm',
-            snippet: `"I just don't see the light at the end of this tunnel anymore, the quiet is too heavy..."`,
-            timeAgo: '2 mins ago',
-            severity: 'high'
-        },
-        {
-            id: 'static-2',
-            title: 'Journal Entry #AF-22',
-            flagLabel: 'Flag: Anxiety Spike',
-            snippet: 'Keyword density high for \'chest pain\', \'cannot breathe\'. Cognitive analysis suggests panic attack.',
-            timeAgo: '14 mins ago',
-            severity: 'medium',
-            coachAlertSent: true
-        }
-    ]);
+    // --- Dynamic Crisis Alerts State ---
+    const [crisisAlerts, setCrisisAlerts] = useState([]);
 
     const handleCloseModal = () => {
         setShowBroadcast(false);
@@ -179,9 +136,9 @@ export default function AdminDashboard() {
         fetch(API_ENDPOINTS.SESSIONS.GET_LISTING, { headers })
             .then(res => res.ok ? res.json() : [])
             .then(data => {
-                if (Array.isArray(data) && data.length > 0) {
+                if (Array.isArray(data)) {
                     const openSessions = data.filter(s => ['active'].includes(s.status));
-                    setActiveSessionsCount(openSessions.length || data.length);
+                    setActiveSessionsCount(openSessions.length);
                 }
             })
             .catch(err => console.error("Error fetching live sessions metrics:", err));
@@ -417,8 +374,8 @@ export default function AdminDashboard() {
                         </div>
                         <div className="text-4xl font-bold text-primary">{activeSessionsCount.toLocaleString()}</div>
                         <div className="mt-2 text-primary-dim text-sm flex items-center">
-                            <span className="material-symbols-outlined text-sm mr-1">trending_up</span>
-                            +12% from last hour
+                            <span className="material-symbols-outlined text-sm mr-1">sync</span>
+                            Live active support sessions
                         </div>
                     </div>
 
@@ -429,8 +386,8 @@ export default function AdminDashboard() {
                         </div>
                         <div className="text-4xl font-bold text-tertiary">{postsTodayCount.toLocaleString()}</div>
                         <div className="mt-2 text-tertiary-dim text-sm flex items-center">
-                            <span className="material-symbols-outlined text-sm mr-1">trending_up</span>
-                            +12% from last hour
+                            <span className="material-symbols-outlined text-sm mr-1">today</span>
+                            Expressions shared today
                         </div>
                     </div>
 
@@ -478,7 +435,12 @@ export default function AdminDashboard() {
                     </div>
 
                     <div className="space-y-4 w-full">
-                        {crisisAlerts.map((alert) => {
+                        {crisisAlerts.length === 0 ? (
+                            <div className="bg-surface-container-lowest/80 backdrop-blur-xl p-8 rounded-lg border border-outline-variant/20 text-center text-on-surface-variant">
+                                <span className="material-symbols-outlined text-4xl text-primary/50 mb-2 block">verified</span>
+                                No active crisis alerts in the queue.
+                            </div>
+                        ) : crisisAlerts.map((alert) => {
                             const isHigh = alert.severity === 'high';
                             return isHigh ? (
                                 <div key={alert.id} className="bg-surface-container-lowest/90 backdrop-blur-xl p-6 rounded-lg border-l-4 border-error flex flex-col md:flex-row items-start justify-between shadow-[0_0_20px_rgba(176,37,0,0.15)] gap-4 w-full">
@@ -498,12 +460,17 @@ export default function AdminDashboard() {
                                         </div>
                                     </div>
                                     <div className="flex flex-col gap-2 w-full md:w-auto shrink-0">
-                                        <button className="bg-error text-on-error px-4 py-2 rounded-full text-sm font-bold cursor-pointer hover:brightness-110 transition-all">Intervene Now</button>
+                                        <button
+                                            onClick={() => navigate('/admin-moderation')}
+                                            className="bg-error text-on-error px-4 py-2 rounded-full text-sm font-bold cursor-pointer hover:brightness-110 transition-all"
+                                        >
+                                            Review in Queue
+                                        </button>
                                         <button 
                                             onClick={() => handleDismissAlert(alert.id)}
                                             className="bg-surface-variant text-on-surface-variant px-4 py-2 rounded-full text-sm font-medium cursor-pointer hover:brightness-95 transition-all"
                                         >
-                                            Dismiss (False Positive)
+                                            Dismiss
                                         </button>
                                     </div>
                                 </div>
@@ -522,13 +489,18 @@ export default function AdminDashboard() {
                                             <div className="flex gap-4 text-xs font-medium text-on-surface-variant">
                                                 <span className="flex items-center gap-1"><span className="material-symbols-outlined text-sm">schedule</span> {alert.timeAgo}</span>
                                                 {alert.coachAlertSent && (
-                                                    <span className="flex items-center gap-1"><span className="material-symbols-outlined text-sm">psychology</span> Coach Alert Sent</span>
+                                                    <span className="flex items-center gap-1"><span className="material-symbols-outlined text-sm">psychology</span> Flagged for Review</span>
                                                 )}
                                             </div>
                                         </div>
                                     </div>
                                     <div className="flex flex-col gap-2 w-full md:w-auto shrink-0">
-                                        <button className="bg-secondary text-on-secondary px-4 py-2 rounded-full text-sm font-bold cursor-pointer hover:brightness-110 transition-all">Deploy Breathing Tool</button>
+                                        <button
+                                            onClick={() => navigate('/admin-moderation')}
+                                            className="bg-secondary text-on-secondary px-4 py-2 rounded-full text-sm font-bold cursor-pointer hover:brightness-110 transition-all"
+                                        >
+                                            Moderate Post
+                                        </button>
                                     </div>
                                 </div>
                             );
@@ -543,13 +515,18 @@ export default function AdminDashboard() {
                     <section className="bg-surface-container-lowest/80 backdrop-blur-xl p-8 rounded-lg border border-outline-variant/10">
                         <div className="flex justify-between items-center mb-6">
                             <h3 className="font-headline-md text-headline-md">Coach Status</h3>
-                            <button className="bg-primary text-on-primary px-4 py-2 rounded-full flex items-center gap-2 font-bold text-sm transition-all hover:brightness-110 active:scale-95 cursor-pointer">
-                                <span className="material-symbols-outlined text-sm">person_add</span>Invite Coach
+                            <button
+                                onClick={() => navigate('/coach-directory')}
+                                className="bg-primary text-on-primary px-4 py-2 rounded-full flex items-center gap-2 font-bold text-sm transition-all hover:brightness-110 active:scale-95 cursor-pointer"
+                            >
+                                <span className="material-symbols-outlined text-sm">group</span>Directory
                             </button>
                         </div>
 
                         <div className="space-y-6">
-                            {coaches.map((coach) => {
+                            {coaches.length === 0 ? (
+                                <p className="text-sm text-on-surface-variant italic text-center py-6">No coaches registered yet.</p>
+                            ) : coaches.map((coach) => {
                                 const isActive = coach.status?.toLowerCase() === 'active';
                                 const isBusy = coach.status?.toLowerCase() === 'busy';
                                 const isAway = coach.status?.toLowerCase() === 'away';

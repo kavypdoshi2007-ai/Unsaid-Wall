@@ -138,8 +138,8 @@ const userController = {
   // ==========================================
   async registerUser(req, res, next) {
     try {
-      const { phone_number , display_name_pool, role } = req.body;
-      const password = req.body.password ;
+      const { phone_number, display_name_pool } = req.body;
+      const password = req.body.password;
       
       // Validate required fields
       if (!phone_number || !password) {
@@ -165,13 +165,13 @@ const userController = {
       // Hash the plain text password securely
       const encryptedPassword = await bcrypt.hash(password, 10);
 
-      // Create user immediately in the main production table
+      // Create user immediately in the main production table (always default to 'user')
       const user = await prisma.user.create({
         data: {
           phone_number,
           password_hash: encryptedPassword,
-          display_name_pool: display_name_pool || [],
-          role: role || "user"
+          display_name_pool: Array.isArray(display_name_pool) ? display_name_pool : [],
+          role: "user"
         }
       });
 
@@ -259,6 +259,10 @@ const userController = {
   // READ (SINGLE)
   async getUserById(req, res, next) {
     try {
+      if (req.userData.role !== 'admin' && req.userData.id !== req.params.id) {
+        return res.status(403).json({ error: 'Forbidden: You can only view your own profile.' });
+      }
+
       const user = await prisma.user.findUnique({
         where: { id: req.params.id },
       });
@@ -274,11 +278,31 @@ const userController = {
   // UPDATE
   async updateUser(req, res, next) {
     try {
-      const updateData = { ...req.body };
-      
-      // If the consumer attempts to update their password string directly, ensure it gets intercepted and re-hashed
-      if (updateData.password_hash) {
-        updateData.password_hash = await bcrypt.hash(updateData.password_hash, 10);
+      const isAdmin = req.userData.role === 'admin';
+      if (!isAdmin && req.userData.id !== req.params.id) {
+        return res.status(403).json({ error: 'Forbidden: You can only update your own account.' });
+      }
+
+      const updateData = {};
+      if (Array.isArray(req.body.display_name_pool)) {
+        updateData.display_name_pool = req.body.display_name_pool;
+      }
+
+      const rawPassword = req.body.password || req.body.password_hash;
+      if (typeof rawPassword === 'string' && rawPassword.length > 0) {
+        updateData.password_hash = await bcrypt.hash(rawPassword, 10);
+      }
+
+      if (isAdmin) {
+        if (['user', 'coach', 'admin'].includes(req.body.role)) {
+          updateData.role = req.body.role;
+        }
+        if (typeof req.body.is_banned === 'boolean') {
+          updateData.is_banned = req.body.is_banned;
+        }
+        if (typeof req.body.is_verified === 'boolean') {
+          updateData.is_verified = req.body.is_verified;
+        }
       }
 
       const updatedUser = await prisma.user.update({
@@ -296,6 +320,10 @@ const userController = {
   // DELETE
   async deleteUser(req, res, next) {
     try {
+      if (req.userData.role !== 'admin' && req.userData.id !== req.params.id) {
+        return res.status(403).json({ error: 'Forbidden: You can only delete your own account.' });
+      }
+
       await prisma.user.delete({ where: { id: req.params.id } });
       return res.json({ message: 'User deleted safely' });
     } catch (error) {
@@ -305,6 +333,10 @@ const userController = {
   async getUserPosts(req, res, next) {
   try {
     const { id } = req.params;
+
+    if (req.userData.role === 'user' && req.userData.id !== id) {
+      return res.status(403).json({ error: 'Forbidden: You can only view your own posts.' });
+    }
     
     // Check if user exists
     const user = await prisma.user.findUnique({

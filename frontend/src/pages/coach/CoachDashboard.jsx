@@ -35,13 +35,14 @@ export default function CoachDashboard() {
                 const profileRes = await fetch(API_ENDPOINTS.COACHES.GET_MY_PROFILE, { headers });
                 if (profileRes.ok) {
                     const profileData = await profileRes.json();
+                    setIsAvailable((profileData.availability || 'available') === 'available');
                     setCoachInfo({
-                        name: profileData.name || 'Dr. Aris',
+                        name: profileData.name || 'Coach',
                         avatarUrl: profileData.avatarUrl || 'https://lh3.googleusercontent.com/aida-public/AB6AXuDBfL93zvogk848jRg7EFYBwbzIIgpR0jYdwaG_U131VOHXqsBRnXyU6gObKATqAtEyKKN849eA-BXpCxcmrubrGdyF7iY8p5mTwMtbWQt0g1pwWsGLBMQFzJRwKCRZGt9QtlJR51o3Dbjvg1RW8izRE1VQF9aLkLmrAUWZaE56iqYcSLrFkOgVo9_itc3ANI6Nz5xRr7tZo14aw_K2tiJySUYg_NMMwSIy5FpfORiJZIo88uQQczeTqKVLKI-LOrqhiuJNGjAOGGBO',
                         activeJourneys: 0,
                         sessionsTodayCount: profileData.sessionsTodayCount || 0,
                         totalClients: profileData.sessions_count || 0,
-                        rating: profileData.rating ? parseFloat(profileData.rating) : 5.0
+                        rating: profileData.rating ? parseFloat(profileData.rating) : 0.0
                     });
                 }
 
@@ -86,6 +87,32 @@ export default function CoachDashboard() {
     const handleLogout = () => {
         localStorage.clear();
         navigate('/login');
+    };
+
+    const handleToggleAvailability = async () => {
+        const nextAvailable = !isAvailable;
+        const nextStatus = nextAvailable ? 'available' : 'away';
+        setIsAvailable(nextAvailable);
+        try {
+            const token = localStorage.getItem('token');
+            const res = await fetch(API_ENDPOINTS.COACHES.UPDATE_ME, {
+                method: 'PATCH',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`,
+                    'ngrok-skip-browser-warning': 'true'
+                },
+                body: JSON.stringify({ availability: nextStatus })
+            });
+            if (!res.ok) setIsAvailable(!nextAvailable);
+        } catch (err) {
+            console.error('Failed to update coach availability:', err);
+            setIsAvailable(!nextAvailable);
+        }
+    };
+
+    const handleDismissPost = (postId) => {
+        setFlaggedPosts(prev => prev.filter(p => (p.id || p._id) !== postId));
     };
 
     // Smart string utility matched directly to use Prisma include properties
@@ -135,11 +162,20 @@ export default function CoachDashboard() {
                     <div className="max-w-6xl mx-auto space-y-10">
 
                         {/* Welcome Section */}
-                        <section aria-labelledby="welcome-heading">
-                            <h2 className="font-display-lg text-display-lg text-on-surface" id="welcome-heading">Welcome back, {coachInfo.name}</h2>
-                            <p className="font-body-lg text-body-lg text-on-surface-variant mt-1">
-                                You have {activeSessions.length} chat sessions active and {flaggedPosts.length} posts requiring review.
-                            </p>
+                        <section aria-labelledby="welcome-heading" className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                            <div>
+                                <h2 className="font-display-lg text-display-lg text-on-surface" id="welcome-heading">Welcome back, {coachInfo.name}</h2>
+                                <p className="font-body-lg text-body-lg text-on-surface-variant mt-1">
+                                    You have {activeSessions.length} chat sessions active and {flaggedPosts.length} posts requiring review.
+                                </p>
+                            </div>
+                            <button
+                                onClick={handleToggleAvailability}
+                                className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-full font-label-sm font-bold border transition-all cursor-pointer self-start sm:self-auto ${isAvailable ? 'bg-primary/10 text-primary border-primary/30' : 'bg-surface-variant text-on-surface-variant border-outline-variant/40'}`}
+                            >
+                                <span className={`w-2.5 h-2.5 rounded-full ${isAvailable ? 'bg-primary animate-pulse' : 'bg-outline'}`}></span>
+                                {isAvailable ? 'Available for Sessions' : 'Status: Away'}
+                            </button>
                         </section>
 
                         {/* Metrics Layout */}
@@ -220,14 +256,15 @@ export default function CoachDashboard() {
                                             const isCrisis = isCrisisPost(post);
 
                                             // Dynamic Styling based on severity
-                                            const cardBorder = isCrisis ? 'border-error shadow-[...]' : 'border-orange-500 shadow-[...]';
+                                            const cardBorder = isCrisis ? 'border-error shadow-md shadow-error/10' : 'border-orange-500 shadow-md shadow-orange-500/10';
                                             const iconBg = isCrisis ? 'bg-error-container text-on-error-container' : 'bg-orange-100 text-orange-800';
                                             const badgeBg = isCrisis ? 'bg-error text-white' : 'bg-orange-500 text-white';
                                             const primaryButtonBg = isCrisis ? 'bg-error text-on-error hover:brightness-110' : 'bg-orange-500 text-white hover:bg-orange-600';
                                             const displayStatus = post.flag_level || post.status || (isCrisis ? 'Crisis' : 'Concerning');
+                                            const postId = post.id || post._id;
 
                                             return (
-                                                <article key={post.id || post._id} className={`glass-card p-6 rounded-lg border-l-4 ${cardBorder} relative overflow-hidden group flex flex-col`}>
+                                                <article key={postId} className={`glass-card p-6 rounded-lg border-l-4 ${cardBorder} relative overflow-hidden group flex flex-col`}>
                                                     <div className="flex justify-between items-start mb-4">
                                                         <div className="flex items-center gap-3">
                                                             <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold shrink-0 ${iconBg}`}>
@@ -248,10 +285,16 @@ export default function CoachDashboard() {
                                                         "{post.content || post.text || post.message}"
                                                     </blockquote>
                                                     <div className="flex flex-wrap gap-3 mt-auto">
-                                                        <button className={`${primaryButtonBg} px-6 py-2 rounded-full font-label-sm text-label-sm font-bold transition-all cursor-pointer`}>
+                                                        <button
+                                                            onClick={() => navigate('/sessions')}
+                                                            className={`${primaryButtonBg} px-6 py-2 rounded-full font-label-sm text-label-sm font-bold transition-all cursor-pointer`}
+                                                        >
                                                             Intervene Now
                                                         </button>
-                                                        <button className="bg-surface-variant text-on-surface-variant px-6 py-2 rounded-full font-label-sm text-label-sm font-bold hover:bg-surface-container-high transition-all cursor-pointer">
+                                                        <button
+                                                            onClick={() => handleDismissPost(postId)}
+                                                            className="bg-surface-variant text-on-surface-variant px-6 py-2 rounded-full font-label-sm text-label-sm font-bold hover:bg-surface-container-high transition-all cursor-pointer"
+                                                        >
                                                             Dismiss
                                                         </button>
                                                     </div>

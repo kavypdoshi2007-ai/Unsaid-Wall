@@ -134,9 +134,10 @@ export default function ResourceLibrary() {
                 throw new Error(data.message || `Server error: ${response.status}`);
             }
 
-            // Success: Add to top of list (and re-sort if it was pinned)
+            // Success: Add created resource to top of list (and re-sort if it was pinned)
+            const createdResource = data.resource || data;
             setResources(prev => {
-                const newList = [data, ...prev];
+                const newList = [createdResource, ...prev];
                 return newList.sort((a, b) => {
                     if (a.is_pinned && !b.is_pinned) return -1;
                     if (!a.is_pinned && b.is_pinned) return 1;

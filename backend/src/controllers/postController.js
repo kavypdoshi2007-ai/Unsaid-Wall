@@ -201,7 +201,9 @@ async createPost(req, res, next) {
 
       // Format casing strictly for Database injection
       const normalizedIntensity = detectedIntensity.toLowerCase(); 
-      const normalizedLanguage = language ? language.toLowerCase() : "en";
+      const allowedLanguages = ['en', 'hi', 'gu'];
+      const candidateLang = typeof language === 'string' ? language.toLowerCase() : 'en';
+      const normalizedLanguage = allowedLanguages.includes(candidateLang) ? candidateLang : 'en';
       const normalizedFlagLevel = flag_level.toLowerCase();
 
       // 3. Atomic Multi-Write Database Operations
@@ -401,9 +403,9 @@ async createPost(req, res, next) {
       const { postId } = req.params;
       const { is_hidden, is_reviewed } = req.body;
 
-      if(!postId) {
-        return res.status(400).json({ error: "Post ID is required." });
+      if (!postId) {
         console.error("🚨 Post ID missing in request parameters.");
+        return res.status(400).json({ error: "Post ID is required." });
       }
 
       const postExists = await prisma.post.findUnique({ where: { id: postId } });
@@ -414,8 +416,9 @@ async createPost(req, res, next) {
       const updateData = {};
       if (typeof is_hidden === 'boolean') updateData.is_hidden = is_hidden;
       
-      // If admin clicks Keep, unflag the post so it leaves the queue
+      // If admin clicks Keep/Review, mark reviewed and clear flag so it leaves the queue
       if (is_reviewed === true) {
+        updateData.is_reviewed = true;
         updateData.is_flagged = false;
       }
 
